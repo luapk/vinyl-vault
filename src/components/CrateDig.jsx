@@ -218,8 +218,10 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
       // it passes on the way would pull the parent's index back behind its
       // own arrows: press next five times quickly and land on the second.
       if (dragRef.current) report(nearest);
-      // one tiny tick per record passed, where the phone supports it
-      try { navigator.vibrate?.(3); } catch { /* not supported */ }
+      // One tiny tick per record passed, where the phone supports it. Not in
+      // the cover flow: a flick there passes many records in a second, and
+      // the ticks ran together into a buzz.
+      if (!flow) { try { navigator.vibrate?.(3); } catch { /* not supported */ } }
     }
     apply();
     if (dragRef.current || posRef.current !== targetRef.current) {
