@@ -7416,7 +7416,7 @@ function WalkthroughCard({ index, steps = WALKTHROUGH_STEPS, onSelect, footer })
   // bringing its own, so unlike the old acid card it has to answer to the
   // theme. Acid on a light ground measures 1.11:1 -- not a borderline call,
   // it simply is not there -- so in light mode the accents become ink, the
-  // same swap AddCard makes on the home screen. The DISC stays acid in both:
+  // same swap the Scan pill makes on the home screen. The DISC stays acid in both:
   // it is a fill behind black-and-white artwork, not text.
   const isLight = document.documentElement.getAttribute('data-theme') === 'light';
   const accent = isLight ? '#08080c' : ACID;
