@@ -53,15 +53,17 @@ function discBackground(colorId) {
   ].join(', ');
 }
 
-function Disc({ record, size, out }) {
+function Disc({ record, size, out, sideways = false }) {
   const still = reducedMotion();
   return (
     <div aria-hidden="true" style={{
       position: 'absolute', zIndex: 0, width: size * 0.94, height: size * 0.94,
       left: size * 0.03, top: size * 0.03, borderRadius: '50%',
-      // Out of the top of the sleeve, in both carousels: out of the side, in
-      // the angled stack, it left the stage.
-      transform: `translateY(${out ? -size * 0.36 : 0}px)`,
+      // Out of the top of the sleeve in both stacks: out of the side, in the
+      // angled stack, it left the stage.
+      // Out of the right-hand side in the cover flow, where a phone on its side
+      // leaves no room above the sleeve (and where the disc sits in the detail).
+      transform: sideways ? `translateX(${out ? size * 0.42 : 0}px)` : `translateY(${out ? -size * 0.36 : 0}px)`,
       transition: still ? 'none' : 'transform 0.55s cubic-bezier(0.2, 0.9, 0.25, 1)',
       boxShadow: '0 6px 18px rgba(0,0,0,0.45)',
     }}>
@@ -568,7 +570,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
                 transformOrigin: flow ? '50% 50%' : '50% 100%', willChange: 'transform, opacity', backfaceVisibility: 'hidden',
                 transform: 'translate3d(0,0,0)', transformStyle: iso ? 'preserve-3d' : undefined, pointerEvents: 'auto',
               }}>
-              {i === base && !flow && <Disc record={r} size={S} out={discOut} />}
+              {i === base && <Disc record={r} size={S} out={discOut} sideways={flow} />}
               {iso && (
                 // the sleeve's top edge, so the row reads as solid records
                 <div aria-hidden="true" style={{

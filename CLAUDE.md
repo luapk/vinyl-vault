@@ -430,7 +430,9 @@ rather than covering a live copy of it.
   version turned them the other way (inner edge forward), and the row read as
   the sides of a line of cubes; a test now asserts every inner edge is
   behind its outer edge. Moving a record to the middle swings it from facing
-  in to face-on. Unlike the angled stack it is **not a shared 3D
+  in to face-on, and resting on it slides its disc out, spinning, like the
+  stacks; out of the RIGHT side here, since a phone on its side has no room
+  above the sleeve. Unlike the angled stack it is **not a shared 3D
   scene**: a record turning from face-on to its side angle sweeps through its
   neighbours mid-scrub whatever the spacing, and in a real 3D scene that
   showed as sleeves cutting through each other. Each record is projected flat
