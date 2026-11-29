@@ -423,16 +423,20 @@ turn. Only ONE carousel renders: the full-screen one replaces the in-page one
 rather than covering a live copy of it.
 
 - **Cover flow** (`<CrateDig variant="flow">`, `flowPose` in
-  `crateDigLayout.js`): one row, the record in view face-on in the middle,
-  the rest turned `FLOW_ROT` (62 degrees) and packed tight either side,
-  falling away to both edges. Unlike the angled stack it is **not a shared 3D
+  `crateDigLayout.js`): one row, the record in view face-on, forward and the
+  biggest thing in it, the rest turned `FLOW_ROT` (52 degrees) to FACE THE
+  MIDDLE: each sleeve's inner edge further away, its outer edge nearer, the
+  row curving gently toward you at both ends. **The sign matters.** The first
+  version turned them the other way (inner edge forward), and the row read as
+  the sides of a line of cubes; a test now asserts every inner edge is
+  behind its outer edge. Moving a record to the middle swings it from facing
+  in to face-on. Unlike the angled stack it is **not a shared 3D
   scene**: a record turning from face-on to its side angle sweeps through its
   neighbours mid-scrub whatever the spacing, and in a real 3D scene that
   showed as sleeves cutting through each other. Each record is projected flat
   and painted in `zIndex` order, nearest the middle on top, the way cover flow
   has always been drawn. The perspective is deliberately weak
-  (`FLOW_PERSPECTIVE`, 5 sleeves): at 3.4 the outermost covers turned
-  edge-on. Sideways drags only, with less travel per record (`FLOW_DRAG`).
+  (`FLOW_PERSPECTIVE`, 4 sleeves), so the outermost covers stay readable. Sideways drags only, with less travel per record (`FLOW_DRAG`).
 - **Opening a record is one move** (`src/lib/coverFlight.js`). The carousel
   hands over everything that puts its cover where it is on screen (the
   stage's perspective, the scene's camera, the record's own transform and

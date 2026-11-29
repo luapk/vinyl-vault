@@ -228,23 +228,27 @@ describe('flowPose (cover flow)', () => {
     expect(p.shade).toBe(0);
   });
 
-  it('is a mirror image either side, every record turned toward the middle', () => {
+  it('is a mirror image either side, every record turned to FACE the middle', () => {
     for (const d of [0.5, 1, 3, 7]) {
       const r = flowPose(d, S), l = flowPose(-d, S);
       expect(r.x).toBeCloseTo(-l.x);
       expect(r.ry).toBeCloseTo(-l.ry);
       expect(r.z).toBeCloseTo(l.z);
-      expect(r.ry).toBeGreaterThan(0);
+      // its inner edge (nearer the middle) is further away than its outer
+      // edge: the sleeve faces in, rather than showing its side like a cube
+      const [inner, outer] = footprint(r, S);
+      expect(inner[1]).toBeLessThan(outer[1]);
     }
-    expect(flowPose(2, S).ry).toBeCloseTo(FLOW_ROT);
+    expect(Math.abs(flowPose(2, S).ry)).toBeCloseTo(FLOW_ROT);
   });
 
-  it('falls away toward both edges', () => {
-    let prev = flowPose(0, S);
-    for (let d = 1; d < FLOW_SIDE; d++) {
+  it('spreads out toward both edges, curving gently toward you', () => {
+    let prev = flowPose(1, S);
+    for (let d = 2; d < FLOW_SIDE; d++) {
       const p = flowPose(d, S);
       expect(p.x).toBeGreaterThan(prev.x);
-      expect(p.z).toBeLessThan(prev.z);
+      expect(p.z).toBeGreaterThanOrEqual(prev.z);
+      expect(p.z).toBeLessThan(flowPose(0, S).z);    // never in front of the record in view
       prev = p;
     }
   });
@@ -256,10 +260,14 @@ describe('flowPose (cover flow)', () => {
     }
   });
 
-  it('keeps the first neighbour behind the record in view, so it never covers it', () => {
+  it('tucks each inner edge behind the sleeve before it, so the order the eye reads is the order drawn', () => {
     const centre = flowPose(0, S);
-    const [near] = footprint(flowPose(1, S), S);   // its left end is its near edge
-    expect(near[1]).toBeLessThan(centre.z);
+    expect(footprint(flowPose(1, S), S)[0][1]).toBeLessThan(centre.z);
+    for (let d = 2; d < FLOW_SIDE; d++) {
+      const [inner] = footprint(flowPose(d, S), S);
+      const [, outerPrev] = footprint(flowPose(d - 1, S), S);
+      expect(inner[1]).toBeLessThan(outerPrev[1]);
+    }
   });
 
   it('moves continuously through the record in view, so a scrub never jumps', () => {

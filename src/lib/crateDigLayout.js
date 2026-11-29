@@ -201,45 +201,48 @@ export function isoPose(d, S, pullGain = 1) {
 }
 
 // ----- Cover flow: the landscape and desktop carousel --------------------------
-// One row across the screen: the record in view face-on in the middle, the
-// rest turned steeply and packed tight either side, falling away toward both
-// edges like the outside of a drum. A gap opens around the record in view
-// so its neighbours never cover it.
+// One row across the screen, the record in view face-on in the middle, the
+// rest turned to FACE THE MIDDLE: on either side a sleeve's inner edge (the
+// one nearer the record in view) is further away and its outer edge nearer,
+// so the row fans open toward you like sleeves flicked apart in a rack, and
+// curves gently toward you at both ends. The first version turned them the
+// other way, inner edge forward, and the row read as the sides of a line of
+// cubes. Moving a record to the middle swings it from facing in to face-on.
 //
 // It is NOT a shared 3D scene, unlike the angled stack. A record turning from
 // face-on to the side angle sweeps through its neighbours mid-scrub whatever
 // the spacing, and in a real 3D scene that shows as sleeves cutting through
 // each other. Each record is drawn flat in its own plane instead, nearest the
 // middle on top (zIndex), the way cover flow has always been drawn, so they
-// can overlap but never intersect. The first neighbour's near edge still sits
-// behind the record in view, so the depth the eye reads agrees with the order.
+// overlap but never intersect. Each sleeve's inner edge is behind the one
+// before it, so the depth the eye reads agrees with that order.
 
-export const FLOW_ROT = 62;       // degrees a record on either side is turned
-export const FLOW_GAP = 0.70;     // centre of the record in view to its first neighbour, in sleeves
-export const FLOW_STEP = 0.19;    // spacing of the packed records beyond that
-export const FLOW_BACK = 0.62;    // how far the first neighbour sits behind the record in view
-export const FLOW_RECEDE = 0.035; // and each one after that, further back
-export const FLOW_FRONT = 0.08;   // the record in view comes forward a touch
-export const FLOW_SIDE = 9;       // records rendered either side
-export const FLOW_PERSPECTIVE = 5; // the camera's distance, in sleeves: further is flatter, so the
-                                   // outermost records stay readable instead of turning edge-on
+export const FLOW_ROT = 52;       // degrees a record on either side is turned, toward the middle
+export const FLOW_GAP = 0.80;     // centre of the record in view to its first neighbour, in sleeves
+export const FLOW_STEP = 0.24;    // spacing of the records beyond that
+export const FLOW_BACK = 0.40;    // how far the first neighbour sits behind the record in view
+export const FLOW_CURVE = 0.035;  // each one after that comes this much forward: the row curves toward you
+export const FLOW_FRONT = 0.32;   // the record in view comes forward: the biggest thing in the row
+export const FLOW_SIDE = 8;       // records rendered either side
+export const FLOW_PERSPECTIVE = 4; // the camera's distance, in sleeves
 
 export function flowPose(d, S) {
   const a = Math.abs(d), s = Math.sign(d);
   const e = smooth(Math.min(a, 1));
   const past = Math.max(0, a - 1);
   const x = s * (e * FLOW_GAP + past * FLOW_STEP);
-  const z = (1 - e) * FLOW_FRONT - e * FLOW_BACK - past * FLOW_RECEDE;
+  const z = (1 - e) * FLOW_FRONT - e * FLOW_BACK + past * FLOW_CURVE;
   let opacity = 1;
   if (a > FLOW_SIDE - 1) opacity = Math.max(0, FLOW_SIDE - a);
   return {
     x: x * S, y: 0, z: z * S,
-    // right of centre turns its far (right) edge away, left of centre its
-    // left edge: every record's near edge points at the one in view
-    ry: s * e * FLOW_ROT,
+    // CSS rotateY(a) sends a point at local x to depth -x sin(a). A record to
+    // the right has its inner edge at local -x, so a NEGATIVE angle sends that
+    // edge away: every record turns to face the middle.
+    ry: -s * e * FLOW_ROT,
     rx: 0,
     opacity,
-    shade: Math.min(0.5, e * 0.22 + past * 0.035),
+    shade: Math.min(0.45, e * 0.18 + past * 0.03),
     zIndex: 1000 - Math.round(a * 100),
   };
 }
