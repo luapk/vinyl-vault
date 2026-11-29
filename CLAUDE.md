@@ -440,9 +440,16 @@ rather than covering a live copy of it.
 - **Opening a record is one move** (`src/lib/coverFlight.js`). The carousel
   hands over everything that puts its cover where it is on screen (the
   stage's perspective, the scene's camera, the record's own transform and
-  its box); the flight rebuilds that chain in an overlay, so its first frame
-  IS the carousel's cover, then animates the camera to none and the record
-  onto `[data-detail-cover]`. With no rotation and no depth left, perspective
+  its box). The camera and the record are collapsed into ONE affine transform
+  under the carousel's own perspective, so the first frame IS the carousel's
+  cover, and a single animation carries it onto `[data-detail-cover]`: a
+  small lift (picked up, shadow deepening), then a glide that eases in softly
+  and settles long, 720ms in all. Two versions taught that: animating the
+  camera and the record separately took a bent path that lurched off the
+  stack; and folding the perspective into the one matrix made the browser
+  interpolate it by parts, which blew the cover up past the screen for a few
+  frames mid-flight. Perspective stays on the overlay; only position,
+  rotation and scale move. With no rotation and no depth left, perspective
   projects nothing, so the last frame lands exactly on the real cover, which
   is shown only then (after it decodes). The detail fades in around it and
   must NOT slide: the landing spot is measured when the flight starts. The
