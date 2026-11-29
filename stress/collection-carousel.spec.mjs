@@ -8,6 +8,10 @@ import { resetMock, signIn, stubApi, control, DATA_COVER } from './helpers.mjs';
 
 const USER = { email: 'paul@test.local', password: 'test-password-123' };
 
+// A phone held upright: the angled stack. (Desktop width gets the cover
+// flow, guarded in cover-flow.spec.mjs.)
+test.use({ viewport: { width: 390, height: 844 } });
+
 async function openCollection(page, count = 30) {
   await resetMock();
   await control('/__test/seed-records', { email: USER.email, records: Array.from({ length: count }, (_, i) => ({
@@ -105,5 +109,25 @@ test('a sort change starts the list again, and the intro plays once a visit', as
   await page.getByRole('button', { name: /^Collection$/ }).first().click();
   await expect(page.getByLabel(/Angled stack: swipe/)).toHaveAttribute('data-intro', 'off');
 
+  expect(errors).toEqual([]);
+});
+
+// Opening a record is one move: the cover lifts out of the stack and flies
+// onto the detail's cover. The copy in the air must always be cleaned up, the
+// detail's own cover shown, and the stack's cover put back.
+test('opening a record flies its cover into the detail, and leaves nothing behind', async ({ page, context }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await stubApi(context);
+  const stage = await openCollection(page);
+  await expect(stage).toHaveAttribute('data-intro', 'off', { timeout: 4_000 });
+  await page.waitForTimeout(600);
+  const cover = await page.locator('[data-dig-i="0"] > div:last-child').boundingBox();
+  await page.mouse.click(cover.x + cover.width / 2, cover.y + cover.height / 2);
+  await expect(page.locator('[data-cover-flight]')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /Remove from collection/ })).toBeVisible({ timeout: 5_000 });
+  await expect(page.locator('[data-cover-flight]')).toHaveCount(0, { timeout: 3_000 });
+  expect(await page.locator('[data-detail-cover]').evaluate(el => getComputedStyle(el).visibility)).toBe('visible');
+  expect(await page.locator('[data-dig-i="0"] > div:last-child').evaluate(el => el.style.visibility)).toBe('');
   expect(errors).toEqual([]);
 });

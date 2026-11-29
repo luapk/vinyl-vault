@@ -166,7 +166,8 @@ on reload), the Lab's crate dig (a small DOM window at any collection size,
 keyboard and letter navigation, and a tap opening the record in view), the
 collection carousel (the angled stack in the user's order, driven by the
 arrows and keys, the page still scrolling around it, a tap opening the
-record in view, and the intro once a visit), the splash clip order (an existing install still gets a new hero, the
+record in view, and the intro once a visit; the cover flow on a phone on its
+side and on desktop, and the cover's flight into the record detail), the splash clip order (an existing install still gets a new hero, the
 rotation advances and wraps, and a failed clip never leaves a broken image).
 CI runs it on every push
 (`.github/workflows/test.yml`). When touching auth, sync, or session code,
@@ -411,8 +412,43 @@ why each one is load-bearing:
 - **Covers keep `alt` = the title.** Specs across the suite find records by
   it (`img[alt="..."]`), and so does a screen reader.
 
-Guarded by `stress/collection-carousel.spec.mjs`, which also fails on any
-page error. Checked by hand on an emulated Pixel 7 with real touch events:
+**The screen picks the carousel** (`useCarouselMode`, `VinylVault.jsx`): a
+phone held upright gets the angled stack; a phone on its side gets the
+**cover flow full screen** (`ImmersiveFlow`, portalled to body); a window at
+least 1024px wide gets the cover flow in the page. On its side the header and
+toolbars leave the stack about 140px, which is why that mode takes the whole
+screen rather than shrinking into the page. Turning the phone is the way in
+and out, so it carries no chrome but a caption, and the index survives the
+turn. Only ONE carousel renders: the full-screen one replaces the in-page one
+rather than covering a live copy of it.
+
+- **Cover flow** (`<CrateDig variant="flow">`, `flowPose` in
+  `crateDigLayout.js`): one row, the record in view face-on in the middle,
+  the rest turned `FLOW_ROT` (62 degrees) and packed tight either side,
+  falling away to both edges. Unlike the angled stack it is **not a shared 3D
+  scene**: a record turning from face-on to its side angle sweeps through its
+  neighbours mid-scrub whatever the spacing, and in a real 3D scene that
+  showed as sleeves cutting through each other. Each record is projected flat
+  and painted in `zIndex` order, nearest the middle on top, the way cover flow
+  has always been drawn. The perspective is deliberately weak
+  (`FLOW_PERSPECTIVE`, 5 sleeves): at 3.4 the outermost covers turned
+  edge-on. Sideways drags only, with less travel per record (`FLOW_DRAG`).
+- **Opening a record is one move** (`src/lib/coverFlight.js`). The carousel
+  hands over everything that puts its cover where it is on screen (the
+  stage's perspective, the scene's camera, the record's own transform and
+  its box); the flight rebuilds that chain in an overlay, so its first frame
+  IS the carousel's cover, then animates the camera to none and the record
+  onto `[data-detail-cover]`. With no rotation and no depth left, perspective
+  projects nothing, so the last frame lands exactly on the real cover, which
+  is shown only then (after it decodes). The detail fades in around it and
+  must NOT slide: the landing spot is measured when the flight starts. The
+  carousel's own cover hides while its copy is in the air. Reduced motion
+  skips it. It always cleans up (a timeout backstops it), which
+  `collection-carousel.spec.mjs` asserts.
+
+Guarded by `stress/collection-carousel.spec.mjs` (pinned to a phone held
+upright) and `stress/cover-flow.spec.mjs` (on its side, turning back, and
+desktop), both of which also fail on any page error. Checked by hand on an emulated Pixel 7 with real touch events:
 a vertical swipe on the stack scrolled the page 310px and moved nothing, a
 sideways one stepped a record. Note for anyone doing that again: a seeded
 collection can earn a badge card on arrival, which sits over everything and
@@ -508,7 +544,7 @@ src/
     FileImport.jsx     # CSV/text import hook + status list, shared by home and account
     Wishlist.jsx       # the Wishlist tab: pin a record, trace it, keep the answer
     DemoReel.jsx       # the promo reel: a new visitor's first screen, and Watch demo on About
-    CrateDig.jsx       # the collection carousel (angled stack, `live`) + the Lab's crate dig
+    CrateDig.jsx       # the collection carousels (angled stack, cover flow) + the Lab's crate dig
     CrateWall.jsx      # Lab: the three.js crate wall
   hooks/
     useAuth.js         # Supabase auth state + sign in/out/oauth
@@ -520,7 +556,8 @@ src/
     badges.js          # milestone ladder + earned/celebrated logic (unit-tested)
     collectionFocus.js # decade buckets + the genre/decade slice filter (unit-tested)
     homeStats.js       # the count + last-added line on the home scan card (unit-tested)
-    crateDigLayout.js  # the crate dig's geometry, dividers and flick maths (unit-tested)
+    crateDigLayout.js  # carousel geometry (stack, cover flow), dividers and flick maths (unit-tested)
+    coverFlight.js     # the cover's flight from the carousel into the record detail
     vinylColors.js     # vinyl colour / pressing types, shared by the app and the Lab
   App.jsx              # root: auth gate -> VinylVault or AuthScreen
 

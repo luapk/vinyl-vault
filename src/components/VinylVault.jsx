@@ -35,6 +35,8 @@ import TrackRow from './TrackRow.jsx';
 import EqBars from './EqBars.jsx';
 import DemoReel, { ReelPill } from './DemoReel.jsx';
 import CrateDig from './CrateDig.jsx';
+import { createPortal } from 'react-dom';
+import { flyCover } from '../lib/coverFlight.js';
 import { BadgeCelebration, BadgesPanel } from './Badges.jsx';
 import { planAllCelebrations, loadLedger, saveLedger, allUnlockDates, measureAll, suiteLedger } from '../lib/badges.js';
 import { useFileImport, ImportStatusList, ImportSummary, ImportShapeWarning } from './FileImport.jsx';
@@ -3208,10 +3210,66 @@ function RecordListView({ records, onSelect, onDownloadCSV, accentRGB }) {
 
 // ----- VinylCarousel ---------------------------------------------------------
 
-// The records themselves are the angled stack (CrateDig, carousel C), in the
-// user's own sort and filter; everything under it (the record's details, its
+// Which carousel the screen gets. A phone on its side is a full-screen cover
+// flow: in landscape the header and toolbars leave the stack about 140px, so
+// the carousel takes the whole screen instead. A desktop-width window gets
+// the cover flow in the page. Everything else (a phone held upright) keeps
+// the angled stack.
+const IMMERSIVE_Q = '(orientation: landscape) and (max-height: 540px) and (pointer: coarse)';
+const FLOW_Q = '(min-width: 1024px)';
+function useMediaQuery(q) {
+  const get = () => typeof window !== 'undefined' && !!window.matchMedia?.(q).matches;
+  const [on, setOn] = useState(get);
+  useEffect(() => {
+    const m = window.matchMedia?.(q);
+    if (!m) return;
+    const f = () => setOn(m.matches);
+    f(); m.addEventListener?.('change', f);
+    return () => m.removeEventListener?.('change', f);
+  }, [q]);
+  return on;
+}
+function useCarouselMode() {
+  const immersive = useMediaQuery(IMMERSIVE_Q);
+  const wide = useMediaQuery(FLOW_Q);
+  return immersive ? 'immersive' : wide ? 'flow' : 'stack';
+}
+
+// The full-screen cover flow for a phone on its side. It sits over the app
+// (portalled to body, so no transformed ancestor can turn "fixed" into
+// "relative") and under the record detail, which opens above it; turning the
+// phone upright again is the way out, so it carries no chrome but a caption.
+function ImmersiveFlow({ records, index, onIndexChange, onSelect }) {
+  const current = records[index];
+  useEffect(() => {
+    const el = document.documentElement, prev = el.style.overflow;
+    el.style.overflow = 'hidden';
+    return () => { el.style.overflow = prev; };
+  }, []);
+  return createPortal(
+    <div data-immersive-flow="" className="fixed inset-0 z-40 flex flex-col select-none" style={{ background: 'rgb(var(--bg))' }}>
+      <div className="flex-1 min-h-0">
+        <div className="h-full">
+          <CrateDig variant="flow" live fill records={records} index={index} onIndexChange={onIndexChange} onSelect={onSelect} />
+        </div>
+      </div>
+      {current && (
+        <div className="shrink-0 text-center pb-3 pt-1 px-6" style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
+          <div className="text-[15px] leading-tight truncate"><span className="italic font-display">{current.artist}</span><span className="text-white/45"> · {current.title}</span></div>
+          <div className="text-[10px] tracking-[0.22em] uppercase text-white/30 font-mono mt-1">{index + 1} of {records.length}</div>
+        </div>
+      )}
+    </div>,
+    document.body,
+  );
+}
+
+// The records themselves are the angled stack (CrateDig, carousel C) on an
+// upright phone and the cover flow on its side or on desktop, in the user's
+// own sort and filter; everything under it (the record's details, its
 // crates, batch select, the arrows and dots) is this component's, as before.
-// The index lives here so the arrows, dots and keys drive the stack.
+// The index lives here so the arrows, dots and keys drive the stack. Opening a
+// record flies its cover into the detail (src/lib/coverFlight.js).
 function VinylCarousel({ records, index, onIndexChange, onPrev, onNext, onSelect, onRemove, accentRGB, crateColors = {}, selectMode = false, selectedIds = new Set(), onToggleSelect, onUpdate, allCrates = [], smartCrateNames = [], crateCounts = {} }) {
   const [showCratePicker, setShowCratePicker] = useState(false);
   const [cratePickerInput, setCratePickerInput] = useState('');
@@ -3219,14 +3277,17 @@ function VinylCarousel({ records, index, onIndexChange, onPrev, onNext, onSelect
   // Close picker when navigating to a different record (must be before early return)
   useEffect(() => { setShowCratePicker(false); }, [index]);
 
+  const mode = useCarouselMode();
+  const select = (r, origin) => { onSelect(r); if (origin) flyCover(origin); };
   const current = records[index];
   if (!current) return null;
 
   return (
     <div className="select-none">
-      <div className="mx-auto" style={{ maxWidth: 480 }}>
-        <CrateDig variant="iso" live records={records} index={index} onIndexChange={onIndexChange} onSelect={onSelect} />
-      </div>
+      {mode === 'immersive' && <ImmersiveFlow records={records} index={index} onIndexChange={onIndexChange} onSelect={select} />}
+      {mode !== 'immersive' && <div className="mx-auto" style={{ maxWidth: mode === 'flow' ? 'none' : 480 }}>
+        <CrateDig key={mode} variant={mode === 'stack' ? 'iso' : 'flow'} live records={records} index={index} onIndexChange={onIndexChange} onSelect={select} />
+      </div>}
 
       {/* Info */}
       <div className="mt-3 text-center">
@@ -3772,7 +3833,7 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
         <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] gap-5 mb-6">
           <div className="min-w-0">
             {/* Small spread so the shadow keeps the 12px radius (see .vv-art-shadow). */}
-            <div className="aspect-square rounded-xl overflow-hidden mb-2" style={{ boxShadow: `0 2px 5px rgba(0,0,0,0.20), 0 10px 24px -4px rgba(${localAccent},0.35)` }}>
+            <div data-detail-cover="" className="aspect-square rounded-xl overflow-hidden mb-2" style={{ boxShadow: `0 2px 5px rgba(0,0,0,0.20), 0 10px 24px -4px rgba(${localAccent},0.35)` }}>
               {images[imgIdx] ? (
                 <img src={images[imgIdx]} alt={record.title} className="w-full h-full object-cover" />
               ) : (

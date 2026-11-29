@@ -209,3 +209,62 @@ describe('isoPose (carousel C)', () => {
     expect(isoPose(-3, S).opacity).toBe(0);
   });
 });
+
+import { flowPose, FLOW_ROT, FLOW_SIDE } from '../crateDigLayout.js';
+
+// A sleeve seen from above: the segment it occupies in x-z, given its pose.
+// CSS rotateY(a) maps a point x along the sleeve to (x cos a, -x sin a).
+function footprint(p, S) {
+  const r = (p.ry * Math.PI) / 180, h = S / 2;
+  return [[p.x - h * Math.cos(r), p.z + h * Math.sin(r)], [p.x + h * Math.cos(r), p.z - h * Math.sin(r)]];
+}
+
+describe('flowPose (cover flow)', () => {
+  it('shows the record in view face-on, in front, in the middle', () => {
+    const p = flowPose(0, S);
+    expect(p.x).toBeCloseTo(0);
+    expect(p.ry).toBeCloseTo(0);
+    expect(p.z).toBeGreaterThan(0);
+    expect(p.shade).toBe(0);
+  });
+
+  it('is a mirror image either side, every record turned toward the middle', () => {
+    for (const d of [0.5, 1, 3, 7]) {
+      const r = flowPose(d, S), l = flowPose(-d, S);
+      expect(r.x).toBeCloseTo(-l.x);
+      expect(r.ry).toBeCloseTo(-l.ry);
+      expect(r.z).toBeCloseTo(l.z);
+      expect(r.ry).toBeGreaterThan(0);
+    }
+    expect(flowPose(2, S).ry).toBeCloseTo(FLOW_ROT);
+  });
+
+  it('falls away toward both edges', () => {
+    let prev = flowPose(0, S);
+    for (let d = 1; d < FLOW_SIDE; d++) {
+      const p = flowPose(d, S);
+      expect(p.x).toBeGreaterThan(prev.x);
+      expect(p.z).toBeLessThan(prev.z);
+      prev = p;
+    }
+  });
+
+  it('draws nearer the middle on top, so turning sleeves overlap but never cut through', () => {
+    for (let pos = 0; pos <= 2; pos += 0.05) {
+      const order = [-3, -2, -1, 0, 1, 2, 3].map(i => ({ a: Math.abs(i - pos), z: flowPose(i - pos, S).zIndex }));
+      for (const p of order) for (const q of order) if (p.a < q.a - 0.011) expect(p.z).toBeGreaterThan(q.z);
+    }
+  });
+
+  it('keeps the first neighbour behind the record in view, so it never covers it', () => {
+    const centre = flowPose(0, S);
+    const [near] = footprint(flowPose(1, S), S);   // its left end is its near edge
+    expect(near[1]).toBeLessThan(centre.z);
+  });
+
+  it('moves continuously through the record in view, so a scrub never jumps', () => {
+    for (const k of ['x', 'z', 'ry']) {
+      expect(Math.abs(flowPose(0.002, S)[k] - flowPose(-0.002, S)[k])).toBeLessThan(1);
+    }
+  });
+});

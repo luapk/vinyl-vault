@@ -199,3 +199,47 @@ export function isoPose(d, S, pullGain = 1) {
     shade: Math.min(0.5, a * 0.07),
   };
 }
+
+// ----- Cover flow: the landscape and desktop carousel --------------------------
+// One row across the screen: the record in view face-on in the middle, the
+// rest turned steeply and packed tight either side, falling away toward both
+// edges like the outside of a drum. A gap opens around the record in view
+// so its neighbours never cover it.
+//
+// It is NOT a shared 3D scene, unlike the angled stack. A record turning from
+// face-on to the side angle sweeps through its neighbours mid-scrub whatever
+// the spacing, and in a real 3D scene that shows as sleeves cutting through
+// each other. Each record is drawn flat in its own plane instead, nearest the
+// middle on top (zIndex), the way cover flow has always been drawn, so they
+// can overlap but never intersect. The first neighbour's near edge still sits
+// behind the record in view, so the depth the eye reads agrees with the order.
+
+export const FLOW_ROT = 62;       // degrees a record on either side is turned
+export const FLOW_GAP = 0.70;     // centre of the record in view to its first neighbour, in sleeves
+export const FLOW_STEP = 0.19;    // spacing of the packed records beyond that
+export const FLOW_BACK = 0.62;    // how far the first neighbour sits behind the record in view
+export const FLOW_RECEDE = 0.035; // and each one after that, further back
+export const FLOW_FRONT = 0.08;   // the record in view comes forward a touch
+export const FLOW_SIDE = 9;       // records rendered either side
+export const FLOW_PERSPECTIVE = 5; // the camera's distance, in sleeves: further is flatter, so the
+                                   // outermost records stay readable instead of turning edge-on
+
+export function flowPose(d, S) {
+  const a = Math.abs(d), s = Math.sign(d);
+  const e = smooth(Math.min(a, 1));
+  const past = Math.max(0, a - 1);
+  const x = s * (e * FLOW_GAP + past * FLOW_STEP);
+  const z = (1 - e) * FLOW_FRONT - e * FLOW_BACK - past * FLOW_RECEDE;
+  let opacity = 1;
+  if (a > FLOW_SIDE - 1) opacity = Math.max(0, FLOW_SIDE - a);
+  return {
+    x: x * S, y: 0, z: z * S,
+    // right of centre turns its far (right) edge away, left of centre its
+    // left edge: every record's near edge points at the one in view
+    ry: s * e * FLOW_ROT,
+    rx: 0,
+    opacity,
+    shade: Math.min(0.5, e * 0.22 + past * 0.035),
+    zIndex: 1000 - Math.round(a * 100),
+  };
+}

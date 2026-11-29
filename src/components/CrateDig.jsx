@@ -16,7 +16,7 @@
 // you look at it. All the geometry is in src/lib/crateDigLayout.js.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  cardPose, isoPose, digSort, dividers, tabOffset, flickTarget, detent, introCamera, tiltOffset,
+  cardPose, isoPose, flowPose, digSort, dividers, tabOffset, flickTarget, detent, introCamera, tiltOffset, FLOW_SIDE, FLOW_PERSPECTIVE,
   AHEAD, BEHIND, ISO_AHEAD, ISO_BEHIND, DRAG_PER_RECORD, CAM_REST, CAM_START, INTRO_MS,
 } from '../lib/crateDigLayout.js';
 import { VINYL_COLORS } from '../lib/vinylColors.js';
@@ -29,6 +29,7 @@ const ISO_THICK = 0.035;      // sleeve thickness in the angled stack, as a frac
 
 const NOTCH = 50;             // one wheel event this big is a mouse notch: one record
 const TRACKPAD_STEP = 200;    // a trackpad's small deltas add up to this for one record
+const FLOW_DRAG = 0.42;       // cover flow: finger travel for one record, as a fraction of the sleeve
 const WHEEL_GAP_MS = 160;     // and at most one record per this long, so a trackpad's coast cannot run away
 
 // The live collection plays the intro once per visit, not on every return to
@@ -93,8 +94,15 @@ function Disc({ record, size, out }) {
 // keep scrolling. So in live mode the stage takes SIDEWAYS drags only and lets
 // a vertical swipe or wheel through to the page, leaves the arrow keys to the
 // parent, and has no letter row, divider tabs or caption of its own.
-export default function CrateDig({ records, onSelect, variant = 'dig', live = false, index, onIndexChange }) {
+//
+// variant 'flow' is the cover flow, for a phone on its side and for desktop:
+// one row across the screen, the record in view face-on in the middle and
+// the rest turned steeply either side. `fill` makes it fill its container's
+// height (the full-screen landscape view) rather than size itself.
+export default function CrateDig({ records, onSelect, variant = 'dig', live = false, index, onIndexChange, fill = false }) {
   const iso = variant === 'iso';
+  const flow = variant === 'flow';
+  const dig = !iso && !flow;
   const sorted = useMemo(() => (live ? records : digSort(records)), [records, live]);
   const tabs = useMemo(() => (live ? [] : dividers(sorted)), [sorted, live]);
   const tabAt = useMemo(() => new Map(tabs.map(t => [t.index, t.letter])), [tabs]);
@@ -137,19 +145,38 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
     const el = stageRef.current;
     if (!el) return;
     const ro = new ResizeObserver(([e]) => {
-      // Live, in the collection, the stack is 15% smaller than in the Lab, so
-      // the record's details, arrows and dots stay above the fold on a phone.
-      const k = live ? 0.85 : 1;
-      const s = Math.round(k * (iso ? Math.min(e.contentRect.width * 0.66, 290) : Math.min(e.contentRect.width * 0.76, 320)));
+      const { width: w, height: h } = e.contentRect;
+      let s;
+      if (flow) {
+        // Cover flow sizes on BOTH axes: on a phone on its side the height is
+        // what runs out, on a desktop the width.
+        s = fill ? Math.min(h * 0.6, w * 0.3) : Math.min(w * 0.28, 320);
+      } else {
+        // Live, in the collection, the stack is 15% smaller than in the Lab, so
+        // the record's details, arrows and dots stay above the fold on a phone.
+        const k = live ? 0.85 : 1;
+        s = k * (iso ? Math.min(w * 0.66, 290) : Math.min(w * 0.76, 320));
+      }
+      s = Math.round(s);
       sRef.current = s; setS(s);
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [iso, live]);
+  }, [iso, flow, fill, live]);
 
   const apply = useCallback(() => {
     const pos = posRef.current, s = sRef.current;
     for (const [i, c] of cards.current) {
+      if (flow) {
+        // Drawn flat, in order (see flowPose): zIndex, not depth, decides.
+        const p = flowPose(i - pos, s);
+        c.el.style.transform = `translate3d(${p.x.toFixed(1)}px, 0px, ${p.z.toFixed(1)}px) rotateY(${p.ry.toFixed(2)}deg)`;
+        c.el.style.zIndex = p.zIndex;
+        c.el.style.opacity = p.opacity;
+        c.el.style.visibility = p.opacity <= 0.01 ? 'hidden' : 'visible';
+        if (c.shade) c.shade.style.opacity = p.shade;
+        continue;
+      }
       if (iso) {
         // A real 3D scene: depth sorting is the browser's, so no z-index.
         const p = isoPose(i - pos, s, introRef.current.pull);
@@ -166,7 +193,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
       c.el.style.visibility = p.opacity <= 0.01 ? 'hidden' : 'visible';
       if (c.shade) c.shade.style.opacity = p.shade;
     }
-  }, [iso]);
+  }, [iso, flow]);
 
   const report = useCallback((i) => {
     if (i === reportedRef.current) return;
@@ -339,7 +366,8 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
 
   // Preload the covers just past the window, so a flick never lands on a blank.
   useEffect(() => {
-    for (let i = base + AHEAD + 1; i <= base + AHEAD + PRELOAD && i < n; i++) {
+    const ahead = flow ? FLOW_SIDE : AHEAD;
+    for (let i = base + ahead + 1; i <= base + ahead + PRELOAD && i < n; i++) {
       const url = sorted[i]?.coverUrl;
       if (url && !url.startsWith('data:')) { const im = new Image(); im.decoding = 'async'; im.src = url; }
     }
@@ -368,13 +396,14 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
     if (!d.moved && Math.hypot(dx, dy) < 6) return;
     // Live: a mostly vertical start is the page scrolling, not a dig. The
     // browser takes it (touch-action pan-y) and cancels this pointer.
-    if (!d.moved && live && Math.abs(dy) > Math.abs(dx)) { dragRef.current = null; goTo(baseRef.current); return; }
+    if (!d.moved && (live || flow) && Math.abs(dy) > Math.abs(dx)) { dragRef.current = null; goTo(baseRef.current); return; }
     d.moved = true;
     // Swipe left, or pull down toward you, to dig forward. The finger moves a
     // RAW position; what is shown goes through the detent, slow over each
     // record and quick between them, measured from where the drag began so
     // picking up a record that is still moving never makes it jump.
-    const raw = d.pos + (live ? -dx : dy - dx) / (sRef.current * DRAG_PER_RECORD);
+    // Cover flow packs its records tight, so a record is less travel there.
+    const raw = d.pos + (live || flow ? -dx : dy - dx) / (sRef.current * (flow ? FLOW_DRAG : DRAG_PER_RECORD));
     const p = d.pos + detent(raw) - detent(d.pos);
     posRef.current = Math.max(-0.35, Math.min(n - 0.65, p));
     targetRef.current = posRef.current;
@@ -390,7 +419,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
     if (!d) return;
     if (!d.moved) {
       const i = d.hit;
-      if (i !== null && i === baseRef.current) onSelect?.(sorted[i]);
+      if (i !== null && i === baseRef.current) onSelect?.(sorted[i], launchOrigin(i));
       else if (i !== null) goTo(i);
       else goTo(baseRef.current);
       return;
@@ -398,6 +427,26 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
     const a = d.samples[0], b = d.samples[d.samples.length - 1];
     const v = (b.p - a.p) / Math.max(1, b.t - a.t);
     goTo(flickTarget(posRef.current, v, n));
+  };
+
+  // Everything that puts record i's cover where it is on screen, for the
+  // flight into the record detail (src/lib/coverFlight.js) to rebuild.
+  const launchOrigin = (i) => {
+    const c = cards.current.get(i), stage = stageRef.current, scene = sceneRef.current;
+    const r = sorted[i];
+    if (!c || !stage || !scene || !r?.coverUrl) return null;
+    const ss = getComputedStyle(stage), sc = getComputedStyle(scene), cs = getComputedStyle(c.el);
+    const [ox, oy] = cs.transformOrigin.split(' ').map(parseFloat);
+    return {
+      src: r.coverUrl,
+      stageRect: stage.getBoundingClientRect(),
+      stagePerspective: ss.perspective, stagePerspectiveOrigin: ss.perspectiveOrigin,
+      sceneTransform: scene.style.transform || 'none', sceneStyle: sc.transformStyle,
+      scenePerspective: sc.perspective, scenePerspectiveOrigin: sc.perspectiveOrigin,
+      cardTransform: c.el.style.transform, transformOrigin: cs.transformOrigin, originPx: [ox, oy],
+      box: { left: c.el.offsetLeft, top: c.el.offsetTop, size: c.el.offsetWidth },
+      sourceEl: c.el.lastElementChild,
+    };
   };
 
   // A cancelled pointer (the page took the gesture to scroll, a call came in)
@@ -420,13 +469,13 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
     const onWheel = (e) => {
       // Live: the vertical wheel belongs to the page; only a sideways swipe
       // on a trackpad moves the records.
-      if (live && Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      if ((live || flow) && Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
       e.preventDefault();
       endIntro();
       const now = performance.now();
       if (now - last > 220) acc = 0;           // a new gesture starts from nothing
       last = now;
-      const delta = (live ? e.deltaX : e.deltaY + e.deltaX) * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1);
+      const delta = (live || flow ? e.deltaX : e.deltaY + e.deltaX) * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1);
       acc += Math.abs(delta) >= NOTCH ? Math.sign(delta) * TRACKPAD_STEP : delta;
       if (Math.abs(acc) < TRACKPAD_STEP || now - stepped < WHEEL_GAP_MS) return;
       const dir = Math.sign(acc);
@@ -440,7 +489,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
   const onKeyDown = (e) => {
     endIntro();
     if (live) {                                     // the parent owns the arrows
-      if (e.key === 'Enter' && sorted[baseRef.current]) onSelect?.(sorted[baseRef.current]);
+      if (e.key === 'Enter' && sorted[baseRef.current]) onSelect?.(sorted[baseRef.current], launchOrigin(baseRef.current));
       return;
     }
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); goTo(Math.round(targetRef.current) + 1); }
@@ -451,15 +500,15 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
   if (!n) return null;
   const current = sorted[base];
   const lipH = S * 0.2;
-  const stageH = Math.round(iso ? S * 1.72 : S * 1.9);
-  const first = Math.max(0, base - (iso ? ISO_BEHIND : BEHIND + 1));
-  const last = Math.min(n - 1, base + (iso ? ISO_AHEAD : AHEAD));
+  const stageH = fill ? '100%' : Math.round(flow ? S * 1.45 : iso ? S * 1.72 : S * 1.9);
+  const first = Math.max(0, base - (flow ? FLOW_SIDE : iso ? ISO_BEHIND : BEHIND + 1));
+  const last = Math.min(n - 1, base + (flow ? FLOW_SIDE : iso ? ISO_AHEAD : AHEAD));
   const slots = [];
   for (let i = first; i <= last; i++) slots.push(i);
   const currentLetter = [...tabs].reverse().find(t => t.index <= base)?.letter;
 
   return (
-    <div className="select-none">
+    <div className="select-none" style={fill ? { height: '100%' } : undefined}>
       <style>{'@keyframes crateDigSpin { to { transform: rotate(360deg); } }'}</style>
 
       {/* A to Z: every letter present, the one you are in lit */}
@@ -477,16 +526,16 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
       </div>}
 
       <div ref={stageRef} tabIndex={0} onKeyDown={onKeyDown} data-intro={introOn ? 'on' : 'off'}
-        aria-label={`${iso ? 'Angled stack' : 'Crate dig'}: swipe or use the arrow keys to flick through, Enter to open`}
+        aria-label={`${flow ? 'Cover flow' : iso ? 'Angled stack' : 'Crate dig'}: swipe or use the arrow keys to flick through, Enter to open`}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
         className="relative outline-none rounded-2xl overflow-hidden"
         style={{
-          height: stageH, touchAction: live ? 'pan-y' : 'none', cursor: 'grab',
+          height: stageH, touchAction: fill ? 'none' : live || flow ? 'pan-y' : 'none', cursor: 'grab',
           // Live: the bottom of the stage is empty (the records stand above
           // it), so what follows comes up into it. 0.12 of a sleeve still
           // clears the lowest a record goes, at the extreme of the tilt.
-          marginBottom: live ? -Math.round(S * 0.12) : 0,
-          perspective: iso ? 2400 : 680, perspectiveOrigin: iso ? '50% 35%' : '50% -70%',
+          marginBottom: live && iso ? -Math.round(S * 0.12) : 0,
+          perspective: flow ? 'none' : iso ? 2400 : 680, perspectiveOrigin: iso ? '50% 35%' : '50% -70%',
           background: 'radial-gradient(120% 80% at 50% 100%, rgba(202,254,4,0.06), transparent 60%)',
         }}>
         {/* In the angled stack every record lives inside one rotated scene;
@@ -500,6 +549,11 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
           // legibility comes from the camera, not from turning one record.
           // While the intro runs it owns this transform, frame by frame.
           transform: camTransform(introOn ? CAM_START : CAM_REST, S),
+        } : flow ? {
+          // Cover flow: the scene is the camera, but FLAT, so each record is
+          // projected on its own and painted in zIndex order (see flowPose).
+          position: 'absolute', inset: 0, pointerEvents: 'none',
+          perspective: Math.round(S * FLOW_PERSPECTIVE), perspectiveOrigin: '50% 50%',
         } : { position: 'absolute', inset: 0 }}>
         {slots.map(i => {
           const r = sorted[i];
@@ -509,11 +563,12 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
             <div key={r.id || i} data-dig-i={i}
               ref={el => { if (el) cards.current.set(i, { el, shade: el.querySelector('[data-shade]') }); else cards.current.delete(i); }}
               style={{
-                position: 'absolute', left: '50%', bottom: iso ? S * 0.3 : S * 0.06, width: S, height: S, marginLeft: -S / 2,
-                transformOrigin: '50% 100%', willChange: 'transform, opacity', backfaceVisibility: 'hidden',
+                position: 'absolute', left: '50%', width: S, height: S, marginLeft: -S / 2,
+                ...(flow ? { top: '50%', marginTop: -S * 0.56 } : { bottom: iso ? S * 0.3 : S * 0.06 }),
+                transformOrigin: flow ? '50% 50%' : '50% 100%', willChange: 'transform, opacity', backfaceVisibility: 'hidden',
                 transform: 'translate3d(0,0,0)', transformStyle: iso ? 'preserve-3d' : undefined, pointerEvents: 'auto',
               }}>
-              {i === base && <Disc record={r} size={S} out={discOut} />}
+              {i === base && !flow && <Disc record={r} size={S} out={discOut} />}
               {iso && (
                 // the sleeve's top edge, so the row reads as solid records
                 <div aria-hidden="true" style={{
@@ -553,14 +608,14 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
 
         {/* The back of the crate recedes into the page rather than being cut
             off by the stage edge mid-cover. */}
-        {!iso && <div aria-hidden="true" style={{
+        {dig && <div aria-hidden="true" style={{
           position: 'absolute', zIndex: 650, left: 0, right: 0, top: 0, height: S * 0.42, pointerEvents: 'none',
           background: 'linear-gradient(to bottom, rgb(var(--bg)) 0%, rgba(var(--bg), 0.85) 30%, rgba(var(--bg), 0) 100%)',
         }} />}
 
         {/* The crate's front panel. Records behind sit inside it; the one you
             are looking at rises clear of it; flicked ones fall forward over it. */}
-        {!iso && <div aria-hidden="true" style={{
+        {dig && <div aria-hidden="true" style={{
           position: 'absolute', zIndex: 600, bottom: 0, left: '50%', width: S * 1.18, marginLeft: -S * 0.59, height: lipH,
           background: 'linear-gradient(180deg, #1c1c18, #0b0b09)', borderTop: `2px solid ${ACID}`,
           borderRadius: '8px 8px 0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
