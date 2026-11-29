@@ -26,6 +26,11 @@ const ACID = '#cafe04';
 const INK = '#0d0c0a';
 const PRELOAD = 6;            // covers fetched ahead of the visible window
 const SETTLE_MS = 450;        // rest this long on a record and its disc slides out
+// The collection carousel (live, angled stack) only shows the disc for a
+// moment, and puts the record back in the row when nobody is touching it:
+// a disc spinning forever and a sleeve left hanging out read as stuck.
+const DISC_SHOW_MS = 1300;    // how long the disc stays out before it slides home
+const SLOT_BACK_MS = 2000;    // untouched this long, the record slots back into the row
 const ISO_THICK = 0.035;      // sleeve thickness in the angled stack, as a fraction of S
 
 const NOTCH = 50;             // one wheel event this big is a mouse notch: one record
@@ -232,11 +237,39 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
     }
   }, [apply, n, report]);
 
+  // Ease the pulled record in or out of the row: `pull` is the gain isoPose
+  // applies to the record in view (1 out, 0 back in the stack). The intro
+  // drives the same value while it plays, so this stands down until it ends.
+  const pullAnimRef = useRef(0);
+  const animatePull = useCallback((to) => {
+    const it = introRef.current;
+    if (it.on) return;
+    cancelAnimationFrame(pullAnimRef.current);
+    pullAnimRef.current = 0;
+    const from = it.pull;
+    if (from === to) return;
+    if (reducedMotion()) { it.pull = to; apply(); return; }
+    const dur = to > from ? 300 : 520;
+    let start = 0;
+    const frame = (now) => {
+      if (!start) start = now;
+      const k = Math.min(1, (now - start) / dur);
+      it.pull = from + (to - from) * (1 - Math.pow(1 - k, 3));
+      apply();
+      pullAnimRef.current = k < 1 ? requestAnimationFrame(frame) : 0;
+    };
+    pullAnimRef.current = requestAnimationFrame(frame);
+  }, [apply]);
+  useEffect(() => () => cancelAnimationFrame(pullAnimRef.current), []);
+  const slotBack = live && iso;
+
   const kick = useCallback(() => {
     setSettled(false);
     setDiscOut(false);
+    // Any touch, key, wheel or arrow brings the record in view back out.
+    if (slotBack) animatePull(1);
     if (!rafRef.current) rafRef.current = requestAnimationFrame(tick);
-  }, [tick]);
+  }, [tick, slotBack, animatePull]);
 
   // Every move the stack makes on its own account (a tap, a flick, the wheel,
   // its keys) reports where it will land; one the parent asked for does not.
@@ -360,12 +393,18 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
   useEffect(() => { apply(); }, [apply, base, S]);
   useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
 
-  // Rest on a record and the disc comes out of the sleeve.
+  // Rest on a record and the disc comes out of the sleeve. In the collection
+  // carousel only for a moment, and then, still untouched, the record slots
+  // back into the row; the next touch pulls the one in view out again.
   useEffect(() => {
     if (!settled || introOn) return;
-    const tk = setTimeout(() => setDiscOut(true), SETTLE_MS);
-    return () => clearTimeout(tk);
-  }, [settled, base, introOn]);
+    const timers = [setTimeout(() => setDiscOut(true), SETTLE_MS)];
+    if (slotBack) {
+      timers.push(setTimeout(() => setDiscOut(false), SETTLE_MS + DISC_SHOW_MS));
+      timers.push(setTimeout(() => animatePull(0), SLOT_BACK_MS));
+    }
+    return () => timers.forEach(clearTimeout);
+  }, [settled, base, introOn, slotBack, animatePull]);
 
   // Preload the covers just past the window, so a flick never lands on a blank.
   useEffect(() => {

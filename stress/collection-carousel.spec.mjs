@@ -131,3 +131,38 @@ test('opening a record flies its cover into the detail, and leaves nothing behin
   expect(await page.locator('[data-dig-i="0"] > div:last-child').evaluate(el => el.style.visibility)).toBe('');
   expect(errors).toEqual([]);
 });
+
+// The record in view does not hang out of the row forever. Left alone, its
+// disc shows for a moment and goes home, then the sleeve slots back into the
+// stack; the next touch, key or arrow pulls the record in view out again.
+test('left alone, the disc goes home and the record slots back; a move pulls the next one out', async ({ page, context }) => {
+  await stubApi(context);
+  const stage = await openCollection(page);
+  // The intro hands over with the record pulled out.
+  await expect(stage).toHaveAttribute('data-intro', 'off', { timeout: 5_000 });
+  const lift = () => page.evaluate(() => {
+    // the most any record is raised out of the row, in px (translate y is negative)
+    let most = 0;
+    for (const el of document.querySelectorAll('[data-dig-i]')) {
+      const m = new DOMMatrix(getComputedStyle(el).transform);
+      most = Math.max(most, -m.m42);
+    }
+    return most;
+  });
+  const discOut = () => page.evaluate(() =>
+    [...document.querySelectorAll('[data-dig-i] [aria-hidden="true"]')].some((el) => new DOMMatrix(getComputedStyle(el).transform).m42 < -2));
+
+  await page.waitForTimeout(300);
+  expect(await lift()).toBeGreaterThan(2);
+  // the disc comes out, briefly
+  await expect.poll(discOut, { timeout: 2_000 }).toBe(true);
+  await expect.poll(discOut, { timeout: 3_000 }).toBe(false);
+  // and with nobody touching it, the record goes back into the row
+  await expect.poll(lift, { timeout: 4_000 }).toBeLessThan(0.5);
+
+  // A key moves on and pulls the next record out.
+  await stage.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(counter(page, 2, 30)).toBeVisible({ timeout: 5_000 });
+  await expect.poll(lift, { timeout: 2_000 }).toBeGreaterThan(2);
+});

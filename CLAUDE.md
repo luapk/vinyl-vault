@@ -403,6 +403,13 @@ why each one is load-bearing:
 - **The arrow keys are the window's**, not the stage's, or a focused stage
   would step twice. Enter on the stage still opens the record.
 - **The intro plays once a visit**, not on every return to the Collection tab.
+- **The record in view goes home when left alone.** The disc shows for a
+  moment (`DISC_SHOW_MS`, 1.3s) and slides back into the sleeve, and after
+  `SLOT_BACK_MS` (2s) untouched the record slots back into the row (the
+  `pull` gain eases to 0). Any touch, key, wheel or arrow goes through
+  `kick()`, which pulls the record in view out again. A disc spinning forever
+  and a sleeve left hanging out read as stuck. Live only: the Lab keeps its
+  disc out. Asserted by `collection-carousel.spec.mjs`.
 - **The stack is 15% smaller than in the Lab.** At the Lab's size it stood
   about 100px taller than the flat carousel it replaced and pushed the arrows
   and dots below the fold on a phone. The record details also come up into
