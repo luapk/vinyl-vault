@@ -23,7 +23,7 @@ test('all four ways in sit above the fold on a small phone', async ({ page, cont
   const cards = [
     page.locator('button,label').filter({ hasText: /Scan a record/ }).first(),
     page.locator('button,label').filter({ hasText: /Photos/ }).first(),
-    page.locator('button,label').filter({ hasText: /A file/ }).first(),
+    page.getByRole('button', { name: /Import a CSV or text file|Importing a file needs Selector/ }),
     page.getByRole('button', { name: 'Search for a record by artist and title' }),
   ];
   for (const card of cards) {
@@ -37,11 +37,12 @@ test('all four ways in sit above the fold on a small phone', async ({ page, cont
   }
 });
 
-test('the scan card says nothing about a collection of none', async ({ page, context }) => {
+test('the home screen shows no counter for a collection of none', async ({ page, context }) => {
   await stubApi(context);
   await signIn(page);
   // Not "0 in the crate, last added never": an empty collection has no state
   // worth a line, and the first-run paragraph above already explains the app.
+  await expect(page.locator('[data-home-counter]')).toHaveCount(0);
   await expect(page.getByText(/in the crate/i)).toHaveCount(0);
 });
 
@@ -61,19 +62,23 @@ test('the state rule fills in once there are records, and never truncates', asyn
   if (await done.count()) await done.click();
 
   await page.setViewportSize(PHONE);
-  await expect(page.getByText(/3 in the crate/i)).toBeVisible();
-  await expect(page.getByText(/Last added Today/i)).toBeVisible();
+  const counter = page.locator('[data-home-counter]');
+  await expect(counter).toBeVisible();
+  await expect(counter.getByText(/^3$/)).toBeVisible();
+  await expect(counter.getByText(/Records in the crate/i)).toBeVisible();
+  await expect(counter.getByText(/^Today$/)).toBeVisible();
 
-  // A three-record collection makes a short line and would hide an overflow
-  // that a real collection hits. Measure the longest the rule can ever be.
+  // A three-record collection is a short number and would hide an overflow
+  // that a real collection hits. Measure the longest the counter can be.
   const fit = await page.evaluate(() => {
-    const span = [...document.querySelectorAll('span')].find((e) => /in the crate/i.test(e.textContent));
-    const row = span.parentElement;
-    const other = [...row.querySelectorAll('span')].find((e) => e !== span);
-    span.textContent = '12,345 in the crate';
-    other.textContent = 'Last added Yesterday';
+    const row = document.querySelector('[data-home-counter]');
+    const num = row.firstElementChild.firstElementChild;
+    num.textContent = '12,345';
+    num.style.fontSize = '76px';            // what the counter picks for five digits
+    const date = row.lastElementChild.lastElementChild;
+    date.textContent = 'Yesterday';
     return { rowOverflows: row.scrollWidth > row.clientWidth,
-             countTruncated: span.scrollWidth > span.clientWidth };
+             countTruncated: num.scrollWidth > num.clientWidth };
   });
   expect(fit.rowOverflows).toBe(false);
   expect(fit.countTruncated).toBe(false);

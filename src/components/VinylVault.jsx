@@ -46,7 +46,7 @@ import { safeSetItem } from '../lib/localCache.js';
 import { unfiledRecords, normalizeCrateMeta, mergeCrateMeta, coverage } from '../lib/smartCrates.js';
 import { supabase } from '../lib/supabase.js';
 import { homeStats } from '../lib/homeStats.js';
-import { t, tList, useLang, dateLocale } from '../lib/i18n.js';
+import { t, tList, useLang, dateLocale, fmtNum } from '../lib/i18n.js';
 
 // ----- Genre crate list (must match api/lib/vision.js GENRE_CRATES) ---------
 
@@ -1838,88 +1838,9 @@ function SaveConfirmation({ release, accentRGB }) {
 
 // ----- IdleView --------------------------------------------------------------
 
-// One of the three "add records" panels on the home screen.
-//
 // The brand acid, as used by the splash and the walkthrough. Named once so the
 // icon tiles cannot drift away from it.
 const ACID = '#CAFE04';
-
-// The four ways into the app are not equals: scanning a sleeve is what the app
-// is for, and the rest are how you get a backlog in. `variant` carries that
-// ranking. "hero" is the full-width panel, "compact" a tile in the row of
-// three beneath it. Both centre their contents so the four read as one set.
-//
-// `tone` carries the ranking in colour as well as in size. Acid is the only
-// filled colour on this screen, so spending it on all four marked nothing:
-// the code here argued the four were not equals while the paint said they
-// were. Only the hero is acid now.
-//
-// A ghost tile is NOT the old glass tile that was removed for being "a grey
-// square on a grey card". That failed because the icon inside it was as dim
-// as the tile; here the tile is a faint ring and the icon sits at 0.8 of the
-// foreground, so what you read is a bright glyph, not the square behind it.
-function AddCard({ isLight, accentRGB, glow = false, variant = 'compact', tone = 'acid', as: Tag = 'button', index = 0, className = '', icon: Icon, kicker, hint, title, subtitle, footer, onClick, children, ...rest }) {
-  const hero = variant === 'hero';
-  const style = isLight ? {
-    background: 'linear-gradient(145deg, rgba(255,254,250,0.92) 0%, rgba(252,249,240,0.88) 100%)',
-    boxShadow: `inset 0 1px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(0,0,0,0.03), 0 16px 48px -12px rgba(0,0,0,0.16), 0 4px 12px -4px rgba(0,0,0,0.09), 0 0 0 1px rgba(255,255,255,0.7)${glow ? `, 0 0 48px -10px rgba(${accentRGB},0.28)` : ''}`,
-    backdropFilter: 'blur(44px) saturate(240%)', WebkitBackdropFilter: 'blur(44px) saturate(240%)', borderRadius: '20px',
-  } : {
-    background: 'linear-gradient(145deg, rgba(var(--fg),0.08) 0%, rgba(var(--fg),0.03) 100%)',
-    boxShadow: `inset 0 1px 0 rgba(var(--fg),0.15), inset 0 -1px 0 rgba(0,0,0,0.2), 0 32px 64px -20px rgba(0,0,0,0.7), 0 8px 16px -8px rgba(0,0,0,0.4), 0 0 0 1px rgba(var(--fg),0.08)${glow ? `, 0 0 60px -20px rgba(${accentRGB},0.25)` : ''}`,
-    backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)', borderRadius: '20px',
-  };
-  return (
-    // The card IS the control, rather than a div with an invisible button
-    // stretched across it. That overlay sat UNDER the z-10 content, so tapping
-    // the icon or the words hit a plain div and did nothing: only the padding
-    // around them worked. As a real button or label the whole panel is the hit
-    // area by construction, and it gets keyboard focus for free.
-    <Tag
-      onClick={onClick}
-      className={`vv-add-card relative w-full text-left transition-all hover:brightness-110 active:scale-[0.98] ${className}`}
-      // overflow clips the footer rule to the card's own corners. It does not
-      // clip the glow, which is a box-shadow and paints outside the box.
-      style={{ ...style, overflow: 'hidden', border: 'none', cursor: 'pointer', animationDelay: `${index * 90}ms` }}
-      {...rest}>
-      <div className={hero ? 'px-5 py-7 sm:py-9' : 'px-2 py-4'}>
-        {/* Both variants centre their contents. The hero is already the primary
-            action by size, tile and glow, so it needs no second marker, and the
-            row beneath it reads as a matched set only when it lines up with it
-            rather than hanging off the left edge. */}
-        <div className="relative flex flex-col items-center gap-3 text-center">
-          <div className={`${hero ? 'w-14 h-14' : 'w-9 h-9'} rounded-2xl flex items-center justify-center shrink-0`}
-            style={tone === 'acid'
-              ? { background: isLight ? '#08080c' : ACID }
-              : { background: 'rgba(var(--fg),0.07)', boxShadow: 'inset 0 0 0 1px rgba(var(--fg),0.12)' }}>
-            <Icon size={hero ? 24 : 18} weight="regular"
-              style={{ color: tone === 'acid' ? (isLight ? '#ffffff' : '#08080c') : 'rgba(var(--fg),0.8)' }} />
-          </div>
-          <div className="min-w-0">
-            {kicker && (
-              <div className="text-[10px] sm:text-[11px] tracking-[0.2em] uppercase text-white/35 mb-0.5 font-mono">{kicker}</div>
-            )}
-            <div className={`${hero ? 'text-[21px] sm:text-[24px]' : 'text-[16px] sm:text-[17px]'} leading-snug font-display`}>{title}</div>
-            {subtitle && <div className="text-[13px] mt-1 text-white/40">{subtitle}</div>}
-            {hint && (
-              <div className="text-[9.5px] sm:text-[10px] tracking-[0.12em] uppercase font-mono mt-1"
-                style={{ color: 'rgba(var(--fg),0.4)' }}>{hint}</div>
-            )}
-          </div>
-        </div>
-      </div>
-      {/* The rule along the bottom of the hero. It is what buys the hero its
-          size: without it the biggest object on the screen carries six words. */}
-      {footer && (
-        <div className="px-4 py-2.5 flex items-center justify-between gap-3"
-          style={{ borderTop: '1px solid rgba(var(--fg),0.08)' }}>
-          {footer}
-        </div>
-      )}
-      {children}
-    </Tag>
-  );
-}
 
 function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateRecord, onRemoveRecord, userId, onReload, accentRGB, greeting, collection = [], onManual, showCamera, setShowCamera, canImport = true, onUpsell }) {
   const isLight = document.documentElement.getAttribute('data-theme') === 'light';
@@ -2012,7 +1933,7 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
             lozenge, and borrowing the lockup's typography outside the lockup
             is how a wordmark stops being a wordmark. */}
         <div className="text-[13px] tracking-[0.35em] uppercase mb-5 text-white/30 font-mono">{t('home.tagline')}</div>
-        <h1 className="text-[38px] md:text-[58px] leading-[0.92] mb-5 font-display tracking-tight text-left" style={{ animation: 'fadeUp 0.4s ease-out' }}>
+        <h1 className="text-[32px] md:text-[48px] leading-[0.95] mb-5 font-display tracking-tight text-left" style={{ animation: 'fadeUp 0.4s ease-out' }}>
           {greeting
             ? <>{greeting.split('.')[0]}{/[?!]$/.test(greeting.split('.')[0]) ? '' : '.'}<br /><span className="text-white/35">{greeting.split('.').slice(1).join('.').trim()}</span></>
             : <>{t('home.headA')}<br /><span className="text-white/35">{t('home.headB')}</span></>
@@ -2028,71 +1949,96 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
         )}
       </div>
 
-      {/* Cards grid - centred */}
-      <div className="relative max-w-xl mx-auto w-full" style={{ overflow: 'visible' }}>
-        {/* Colour blobs behind the glass panels — only rendered in light mode */}
-        {isLight && (
-          <div style={{ position: 'absolute', inset: '-35% -20%', pointerEvents: 'none' }}>
-            <div style={{ position: 'absolute', top: '5%', left: '8%', width: '55%', height: '60%', background: `radial-gradient(ellipse, rgba(${accentRGB},0.42), transparent 60%)`, filter: 'blur(56px)' }} />
-            <div style={{ position: 'absolute', bottom: '5%', right: '6%', width: '48%', height: '52%', background: 'radial-gradient(ellipse, rgba(180,140,255,0.32), transparent 60%)', filter: 'blur(48px)' }} />
-            <div style={{ position: 'absolute', top: '42%', left: '38%', width: '36%', height: '38%', background: 'radial-gradient(ellipse, rgba(100,200,255,0.22), transparent 60%)', filter: 'blur(40px)' }} />
-          </div>
-        )}
-        {/* Camera / scan card. Full width and twice the height of the other
-            two, because scanning a sleeve is what the app is for and drawing
-            all three at equal weight made the user choose where there was
-            nothing to choose. */}
-        <AddCard isLight={isLight} accentRGB={accentRGB} glow variant="hero" index={0} type="button"
-          icon={Camera} title={t('home.scanTitle')} subtitle={t('home.scanSub')}
-          onClick={() => setShowCamera(true)} aria-label={t('home.scanAria')}
-          footer={stats.count > 0 ? (
-            <>
-              <span className="text-[9px] sm:text-[10px] tracking-[0.1em] sm:tracking-[0.15em] uppercase font-mono truncate"
-                style={{ color: 'rgba(var(--fg),0.45)' }}>
-                {t('home.inCrate', { count: stats.count })}
-              </span>
+      {/* The counter and the four ways in.
+          The collection is the hero: its size, set big in the display serif,
+          and the day it last grew. That is the one thing on this screen only
+          this person's crate can say, where the old layout spent its biggest
+          panel on an icon and six words. An empty collection shows no counter
+          at all rather than a zero.
+          Scan is the one acid object, a full-width pill; the other three are
+          outline pills of equal weight beneath it. Acid never carries text on
+          the light page (1.1:1), so there the pill is ink with paper type and
+          the acid moves to the camera disc, which sits on ink. */}
+      <div className="max-w-xl mx-auto w-full">
+        {stats.count > 0 && (() => {
+          const n = fmtNum(stats.count);
+          // Sized to the longest it can be, not to the test data: a
+          // five-figure collection must still fit beside the date at 360px.
+          const size = n.length <= 3 ? 96 : n.length <= 5 ? 76 : 58;
+          return (
+            <div data-home-counter="" className="vv-add-card flex items-end justify-between gap-4 mb-6"
+              style={{ padding: '18px 0 16px', borderTop: '1px solid rgba(var(--fg),0.12)', borderBottom: '1px solid rgba(var(--fg),0.12)' }}>
+              <div className="min-w-0">
+                <div className="font-display tabular-nums" style={{ fontSize: size, lineHeight: 0.8, letterSpacing: '-0.04em' }}>{n}</div>
+                <div className="mt-3 text-[11px] tracking-[0.2em] uppercase font-mono" style={{ color: 'rgba(var(--fg),0.6)' }}>
+                  {t('home.counterLabel', { count: stats.count })}
+                </div>
+              </div>
               {stats.lastAdded && (
-                <span className="text-[9px] sm:text-[10px] tracking-[0.1em] sm:tracking-[0.15em] uppercase font-mono shrink-0"
-                  style={{ color: 'rgba(var(--fg),0.45)' }}>
-                  {t('home.lastAdded', { when: stats.lastAdded })}
-                </span>
+                <div className="text-right shrink-0 pb-0.5">
+                  <div className="text-[11px] tracking-[0.2em] uppercase font-mono" style={{ color: 'rgba(var(--fg),0.6)' }}>{t('home.lastAddedLabel')}</div>
+                  <div className="mt-1.5 font-display text-[24px] leading-none">{stats.lastAdded}</div>
+                </div>
               )}
-            </>
-          ) : null} />
+            </div>
+          );
+        })()}
+
+        <button type="button" onClick={() => setShowCamera(true)} aria-label={t('home.scanAria')}
+          className="vv-add-card w-full flex items-center gap-3.5 rounded-full text-left transition-all hover:brightness-110 active:scale-[0.98]"
+          style={{ height: 72, padding: '0 10px 0 26px', border: 'none', cursor: 'pointer',
+            background: isLight ? '#08080c' : ACID, color: isLight ? '#f8f6f0' : '#08080c',
+            boxShadow: isLight ? 'none' : '0 18px 44px -22px rgba(202,254,4,0.55)' }}>
+          <span className="flex-1 min-w-0 flex flex-col">
+            <span className="font-display text-[27px] leading-none tracking-[-0.015em] truncate">{t('home.scanTitle')}</span>
+            <span className="mt-1 text-[13px] truncate" style={{ opacity: 0.72 }}>{t('home.scanSub')}</span>
+          </span>
+          <span className="w-[52px] h-[52px] rounded-full flex items-center justify-center shrink-0"
+            style={{ background: isLight ? ACID : '#08080c' }}>
+            <Camera size={24} weight="regular" style={{ color: isLight ? '#08080c' : ACID }} />
+          </span>
+        </button>
 
         {/* Three equal ways to bring in records you are not holding. Search is
             one of them rather than a footnote under them: for anyone who knows
-            what they own, typing the artist is the fastest route in, and it
-            used to be the faintest thing on the screen. */}
-        <div className="grid grid-cols-3 gap-2.5 mt-3">
-        {/* Batch queue card. A label rather than a button: the whole panel
-            delegates to the file input inside it, from any child. */}
-        <AddCard isLight={isLight} accentRGB={accentRGB} tone="ghost" as="label" index={1} className="block cursor-pointer"
-          icon={GridNine} title={t('home.photos')} hint={t('home.photosHint')}>
-          <input type="file" accept="image/*" multiple className="hidden"
-            onChange={(e) => { if (e.target.files?.length) onBatch(e.target.files); }} />
-        </AddCard>
-
-        {/* File import card: the same CSV / text import as the account panel,
-            put where records actually get added from. The input is a sibling,
-            not a child, since a button may not contain another control. */}
-        <input ref={importFileRef} type="file" accept=".csv,.txt,.tsv,text/plain,text/csv,text/tab-separated-values" className="hidden" onChange={handleImportFile} />
-        {/* Gated on Selector. The tile stays on the screen rather than
-            disappearing: one of the four ways in going missing is a worse
-            answer than one of them naming its tier, and the hint is already
-            the slot that says what a route costs you. */}
-        <AddCard isLight={isLight} accentRGB={accentRGB} tone="ghost" index={2} type="button"
-          icon={Export} title={t('home.file')} hint={canImport ? "CSV · TXT" : "SELECTOR"}
-          onClick={() => { if (!canImport) { onUpsell?.(); return; } importFileRef.current?.click(); }}
-          aria-label={canImport ? t('home.fileAria') : t('home.fileLocked')} />
-
-        {onManual && (
-          <AddCard isLight={isLight} accentRGB={accentRGB} tone="ghost" index={3} type="button"
-            icon={MagnifyingGlass} title={t('home.search')} hint={t('home.searchHint')}
-            onClick={onManual} aria-label={t('home.searchAria')} />
-        )}
-        </div>{/* end three-up */}
-      </div>{/* end relative wrapper */}
+            what they own, typing the artist is the fastest route in. */}
+        <div className="grid grid-cols-3 gap-2 mt-3">
+          {/* A label rather than a button: it delegates to the file input
+              inside it. */}
+          <label className="vv-add-card flex items-center justify-center gap-1.5 rounded-full cursor-pointer transition-all hover:brightness-125 active:scale-[0.98]"
+            style={{ height: 56, border: '1px solid rgba(var(--fg),0.16)', animationDelay: '90ms' }}
+            aria-label={t('home.photosAria')}>
+            <GridNine size={15} style={{ color: 'rgba(var(--fg),0.8)' }} />
+            <span className="text-[15px] font-medium">{t('home.photos')}</span>
+            <input type="file" accept="image/*" multiple className="hidden"
+              onChange={(e) => { if (e.target.files?.length) onBatch(e.target.files); }} />
+          </label>
+          {/* The input is a sibling, not a child: a button may not contain
+              another control. */}
+          <input ref={importFileRef} type="file" accept=".csv,.txt,.tsv,text/plain,text/csv,text/tab-separated-values" className="hidden" onChange={handleImportFile} />
+          {/* Gated on Selector. It stays on the screen with a lock rather than
+              disappearing: one of the four ways in going missing is a worse
+              answer than one of them naming its price. */}
+          <button type="button"
+            onClick={() => { if (!canImport) { onUpsell?.(); return; } importFileRef.current?.click(); }}
+            aria-label={canImport ? t('home.fileAria') : t('home.fileLocked')}
+            className="vv-add-card flex items-center justify-center gap-1.5 rounded-full transition-all hover:brightness-125 active:scale-[0.98]"
+            style={{ height: 56, border: '1px solid rgba(var(--fg),0.16)', background: 'none', cursor: 'pointer', animationDelay: '140ms' }}>
+            {canImport
+              ? <Export size={15} style={{ color: 'rgba(var(--fg),0.8)' }} />
+              : <LockSimple size={14} weight="fill" style={{ color: 'rgba(var(--fg),0.6)' }} />}
+            <span className="text-[15px] font-medium">{t('home.file')}</span>
+          </button>
+          {onManual && (
+            <button type="button" onClick={onManual} aria-label={t('home.searchAria')}
+              className="vv-add-card flex items-center justify-center gap-1.5 rounded-full transition-all hover:brightness-125 active:scale-[0.98]"
+              style={{ height: 56, border: '1px solid rgba(var(--fg),0.16)', background: 'none', cursor: 'pointer', animationDelay: '190ms' }}>
+              <MagnifyingGlass size={15} style={{ color: 'rgba(var(--fg),0.8)' }} />
+              <span className="text-[15px] font-medium">{t('home.search')}</span>
+            </button>
+          )}
+        </div>
+      </div>
 
       {showCamera && <CameraModal onCapture={handleCapture} onBarcode={handleBarcode} onClose={() => setShowCamera(false)} />}
 

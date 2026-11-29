@@ -799,7 +799,7 @@ it the line runs on behind the disc and the join reads as two things
 overlapping by accident. And because the card no longer brings its own ground
 it has to answer to the theme -- acid on a light ground measures **1.11:1**,
 so in light mode the keyline, the counter and the rail become ink, the same
-swap `AddCard` makes on the home screen. The disc stays acid in both: it is a
+swap the Scan pill makes on the home screen. The disc stays acid in both: it is a
 fill behind black-and-white artwork, not text.
 
 The footer goes through `walkthroughBtn`. It was written for the acid card
@@ -1085,8 +1085,8 @@ no longer has is not asked about twice.
   copies would drift, and the failure is quiet (a bar reading 42 that opens
   onto 39). The focus is owned by `CollectionView`, which unmounts on
   navigation, so the collection is always whole when you come back to it.
-- **Four ways to add records**: the home screen has Scan as a hero `AddCard`
-  and then Photos, A file and Search as a row of three beneath it. Searching
+- **Four ways to add records**: the home screen has Scan as an acid pill
+  and then Photos, File and Search as a row of three pills beneath it. Searching
   by name is one of the four, not a footnote under them: for anybody who knows
   what they own it is the fastest route in, and it used to be the faintest
   thing on the screen. All four sit above the fold on a 360x740 screen, which
@@ -1094,25 +1094,25 @@ no longer has is not asked about twice.
   when the heading block changes. The import itself is `useFileImport`
   (`src/components/FileImport.jsx`), shared with the account panel so both
   routes match and de-duplicate by identical rules.
-- **The hero card earns its size, it does not just have it.** It is the
-  biggest object on the home screen and for a long time it held an icon and
-  six words, spending about 180px of a 740px phone to say "Scan a record". A
-  rule along its bottom now carries what only this collection can say: how big
-  it is and when it last grew (`src/lib/homeStats.js`, unit-tested). Two rules
-  there. An empty collection shows **no rule at all** rather than "0 in the
-  crate, last added never". And the labels are calendar days, not elapsed
-  hours, so a record saved four minutes before midnight reads as "Yesterday"
-  the moment the date turns, instead of rounding to "Today". The rule is also
-  sized for the longest it can ever be, not for the test data: at 10px it
-  truncated the count on a five-figure collection, which the spec now checks.
-- **Acid marks the primary action, not every action.** `tone` on `AddCard` is
-  what carries the ranking in colour. All four tiles used to be the brand acid,
-  which is the only filled colour on the screen, so it distinguished nothing:
-  the code argued the four were not equals while the paint said they were. Only
-  the hero is acid now. The ghost tile the other three use is **not** the old
-  glass tile that was removed for being "a grey square on a grey card": that
-  failed because the icon was as dim as the tile, where this is a faint ring
-  with the glyph at 0.8 of the foreground, so what you read is the icon.
+- **The collection is the hero, not a card.** The home screen is a counter
+  and four controls. The counter is the collection's size set big in the
+  display serif, with the day it last grew beside it (`src/lib/homeStats.js`,
+  unit-tested): the one thing on the screen only this person's crate can say.
+  It replaced five glass panels, the biggest of which spent about 180px on an
+  icon and six words. Picked from four auditioned layouts (a tracklist, a
+  sleeve, a shutter, this counter). Rules there:
+  - An empty collection shows **no counter at all** rather than a zero.
+  - The labels are calendar days, not elapsed hours, so a record saved four
+    minutes before midnight reads as "Yesterday" the moment the date turns.
+  - The number is sized for the longest it can be (96px to three digits, 76
+    to five, 58 beyond), and `stress/home.spec.mjs` checks a five-figure
+    collection still fits beside the date at 360px.
+- **Acid marks the primary action, not every action.** Scan is the one acid
+  object, a full-width pill; Photos, File and Search are equal outline pills
+  beneath it. On the light page acid cannot carry text (1.1:1), so the pill is
+  ink with paper type and the acid moves to the camera disc, which sits on
+  ink. The File pill is gated on Selector and shows a lock rather than
+  disappearing: a way in going missing is worse than one naming its price.
 - **A list can be pasted, not just uploaded**: the account panel's import
   section takes a pasted list in the same formats as a file, because on a phone
   saving a file and then finding it in the picker is most of the work. Both
