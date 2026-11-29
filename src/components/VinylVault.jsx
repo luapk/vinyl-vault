@@ -5970,7 +5970,7 @@ function ManualSearchView({ initial, accentRGB, onPick, onCancel, priorSearch, o
 // invisible and the animation reads as part of the page.
 const SPLASH_ACID = '#cafe04';
 
-// Mascot animations, alternated on each visit so the boot screen varies.
+// Mascot animations, one picked at random on each visit so the boot screen varies.
 // Clips are transparent animated WebP (not video): WebP is sRGB, so there is
 // no YUV colour-range shift -- the transparent background lets the page's own
 // acid show through, making a colour mismatch impossible. `dur` (seconds) is
@@ -5984,12 +5984,14 @@ const SPLASH_V = '4';
 // the fist leading). See public/walkthrough/BRIEFS.md for how both were made.
 const SPLASH_HERO = { src: `/splash-power-flight.webp?v=${SPLASH_V}`, dur: 5 };
 
-// The rotation INCLUDES the hero, and is now just the pair: flight and the
-// hovering power stance, alternating. splash.webp, splash2.webp, splash4.webp
-// and splash-flight.webp are retired from the rotation but kept in public/.
+// The rotation INCLUDES the hero: the rocket flight, the lid and folded arms
+// (splash.webp), and the walk (splash4.webp), picked at random but never the
+// same one twice running. The hover (splash-power-hover.webp) was dropped from
+// it, and splash2.webp and splash-flight.webp are out too; all stay in public/.
 const SPLASH_CLIPS = [
   SPLASH_HERO,
-  { src: `/splash-power-hover.webp?v=${SPLASH_V}`, dur: 3.8 },
+  { src: `/splash.webp?v=${SPLASH_V}`, dur: 5 },
+  { src: `/splash4.webp?v=${SPLASH_V}`, dur: 6 },
 ];
 
 // The hero is shown when this device has not yet seen THIS hero, which is not
@@ -6006,14 +6008,22 @@ const SPLASH_HERO_KEY = 'vv_splash_hero';
 
 const splashClip = (() => {
   try {
+    // vv_splash_i is the clip shown LAST, so the next pick can avoid it.
     if (localStorage.getItem(SPLASH_HERO_KEY) !== SPLASH_HERO.src) {
       localStorage.setItem(SPLASH_HERO_KEY, SPLASH_HERO.src);
-      // Leave the rotation where it was: the hero is not a turn of the wheel.
+      localStorage.setItem('vv_splash_i', '0');
       return SPLASH_HERO;
     }
-    const seen = localStorage.getItem('vv_splash_i');
-    const next = (parseInt(seen || '0', 10) || 0) % SPLASH_CLIPS.length;
-    localStorage.setItem('vv_splash_i', String((next + 1) % SPLASH_CLIPS.length));
+    const n = SPLASH_CLIPS.length;
+    const last = parseInt(localStorage.getItem('vv_splash_i') ?? '', 10);
+    let next;
+    if (last >= 0 && last < n) {
+      next = Math.floor(Math.random() * (n - 1));
+      if (next >= last) next += 1;              // any but the one just shown
+    } else {
+      next = Math.floor(Math.random() * n);
+    }
+    localStorage.setItem('vv_splash_i', String(next));
     return SPLASH_CLIPS[next];
   } catch {
     // No storage (private window, blocked site data). Nothing can be

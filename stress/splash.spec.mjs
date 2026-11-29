@@ -3,14 +3,15 @@
 // This is the first thing anybody sees of the product, and all of it is
 // decided by two localStorage keys at module load. Things that can go wrong
 // quietly: the hero never reaches a device that already has the app, the
-// rotation stops advancing (so a returning user sees one clip forever), or a
+// rotation sticks (so a returning user sees one clip forever, or the same one
+// twice running), or a
 // clip fails to load and the first impression is a broken image icon. None of
 // them would throw.
 import { test, expect } from '@playwright/test';
 
 const name = (u) => u.split('/').pop().split('?')[0];
 const HERO = 'splash-power-flight.webp';
-const ROTATION = ['splash-power-flight.webp', 'splash-power-hover.webp'];
+const ROTATION = ['splash-power-flight.webp', 'splash.webp', 'splash4.webp'];
 
 function recorder(page) {
   const seen = [];
@@ -54,10 +55,12 @@ test('a device that already uses the app still gets the hero', async ({ page }) 
   expect(first.img).not.toBeNull();
   expect(first.img.w).toBeGreaterThan(0);
 
-  // And the hero does not repeat on the very next open: it is shown once per
-  // hero, then the rotation carries on from where it was.
+  // And the hero does not repeat on the very next open: the rotation carries
+  // on with one of the others.
   const second = await open(page, seen);
-  expect(second.asked).toContain(ROTATION[1]);
+  const pick = second.asked.find((a) => ROTATION.includes(a));
+  expect(pick).toBeTruthy();
+  expect(pick).not.toBe(HERO);
 });
 
 test('a brand new device gets the hero first', async ({ page }) => {
@@ -73,15 +76,16 @@ test('a device that has seen this hero goes straight into the rotation, hero inc
   await prime(page, { rotationCounter: '0', heroSeen: `/splash-power-flight.webp?v=4` });
 
   const got = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 16; i++) {
     const o = await open(page, seen);
     expect(o.img.w).toBeGreaterThan(0);
     got.push(o.asked.find((a) => ROTATION.includes(a)));
   }
-  // Advances in order and wraps: with the pair, that is a strict alternation.
-  expect(got).toEqual([0, 1, 2, 3, 4].map((i) => ROTATION[i % ROTATION.length]));
-  // The hero keeps its place in the mix rather than being shown once.
-  expect(got).toContain(HERO);
+  // Random, but never the same clip twice running...
+  for (let i = 1; i < got.length; i++) expect(got[i]).not.toBe(got[i - 1]);
+  // ...and every clip turns up, the hero included. (Missing one in 16 opens
+  // by chance is about 1 in 30,000.)
+  for (const c of ROTATION) expect(got).toContain(c);
 });
 
 test('a clip that fails to load never leaves a broken image', async ({ page }) => {

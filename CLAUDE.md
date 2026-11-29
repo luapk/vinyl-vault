@@ -168,7 +168,7 @@ collection carousel (the angled stack in the user's order, driven by the
 arrows and keys, the page still scrolling around it, a tap opening the
 record in view, and the intro once a visit; the cover flow on a phone on its
 side and on desktop, and the cover's flight into the record detail), the splash clip order (an existing install still gets a new hero, the
-rotation advances and wraps, and a failed clip never leaves a broken image).
+rotation is random but never repeats a clip twice running, and a failed clip never leaves a broken image).
 CI runs it on every push
 (`.github/workflows/test.yml`). When touching auth, sync, or session code,
 run `npm run stress` before shipping.
@@ -675,20 +675,21 @@ four steps with `video: null` placeholder icons, because no clip was ever
 wired into it. Two explanations of one product, one of them without the
 artwork. Do not reintroduce it: the walkthrough steps are the single copy.
 
-**The splash leads with the hero, then rotates, hero included.**
-`SPLASH_HERO` (`/splash-power-flight.webp`, the superhero flight) leads, and it
-also keeps its place in `SPLASH_CLIPS` rather than being the best asset in the
-set and shown once. The rotation is now a pair, flight and
-`/splash-power-hover.webp` (hovering, fists on hips), so returning visits
-strictly alternate the two.
+**The splash leads with the hero, then rotates at random, hero included.**
+`SPLASH_HERO` (`/splash-power-flight.webp`, the superhero rocket flight) leads,
+and it also keeps its place in `SPLASH_CLIPS` rather than being the best asset
+in the set and shown once. The rotation is three clips: the flight, the lid
+and folded arms (`/splash.webp`) and the whistling walk (`/splash4.webp`),
+picked at random on each visit but never the same one twice running.
 
-The pair replaced the original rocket flight, in which the mascot read puny
-and aimless: small in frame, legs trailing, no direction. The new poses are
-staged for weight (the case big in frame, a low camera, a fist or the chest
-leading), auditioned as stills against the existing mascot art as a reference,
-and animated with the SAME image as start and end frame so each loop is
-seamless. `splash.webp`, `splash2.webp`, `splash4.webp` and
-`splash-flight.webp` are out of the rotation but still in `public/`.
+The flight replaced the original rocket flight, in which the mascot read puny
+and aimless: small in frame, legs trailing, no direction. It was staged for
+weight (the case big in frame, a low camera, the fist leading), auditioned as
+a still against the existing mascot art, and animated with the SAME image as
+start and end frame so the loop is seamless. The hovering power stance
+(`splash-power-hover.webp`) was made alongside it and has since been dropped
+from the rotation; it, `splash2.webp` and `splash-flight.webp` stay in
+`public/`.
 
 **The hero is keyed to the ASSET, not to the device being new**, and that
 distinction is the whole point. `vv_splash_hero` stores the hero's own `src`
@@ -701,8 +702,9 @@ who already used the app. Keying on the asset means a new or changed hero
 reaches every device exactly once, and bumping `SPLASH_V` re-triggers it the
 same way it busts the cache.
 
-`vv_splash_i` is now only the rotation index, and the hero does not advance
-it: being shown the hero is not a turn of the wheel. No storage at all
+`vv_splash_i` is the clip shown LAST, so the next random pick can avoid it;
+showing the hero records it there too, so the visit after the hero is never
+the hero again. No storage at all
 (private window, blocked site data) leads with the hero, since nothing can be
 remembered there.
 
