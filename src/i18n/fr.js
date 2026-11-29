@@ -2,7 +2,7 @@
 // key missing here; src/lib/__tests__/i18n.test.js checks they match.
 // Informal address throughout, to match the English voice.
 export default {
-  "nav.scan": "Scanner",
+  "nav.scan": "Scan",
   "nav.collection": "Collection",
   "nav.collectionN": "Collection ({count})",
   "nav.wishlist": "Envies",
@@ -201,7 +201,7 @@ export default {
   "acct.uploadPhoto": "Importer une photo",
   "common.remove": "Retirer",
   "acct.plan": "Offre",
-  "acct.upgrade": "Passer à la suite",
+  "acct.upgrade": "Changer d'offre",
   "acct.profile": "Profil de collectionneur",
   "acct.name": "Nom",
   "acct.namePh": "Ton nom",

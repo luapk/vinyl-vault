@@ -2,7 +2,7 @@
 // key missing here; src/lib/__tests__/i18n.test.js checks they match.
 // Informal address throughout, to match the English voice.
 export default {
-  "nav.scan": "Escanear",
+  "nav.scan": "Escáner",
   "nav.collection": "Colección",
   "nav.collectionN": "Colección ({count})",
   "nav.wishlist": "Deseos",
