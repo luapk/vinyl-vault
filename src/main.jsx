@@ -3,9 +3,19 @@ import ReactDOM from "react-dom/client";
 import App from "./App.jsx";
 import "./index.css";
 import { initSentry, reportError } from "./lib/sentry.js";
+import { inject } from "@vercel/analytics";
 
 // Error tracking: inert unless VITE_SENTRY_DSN is configured (see lib/sentry.js).
 initSentry();
+
+// Page views (Vercel Web Analytics): cookieless, served from our own origin at
+// /_vercel/insights, and production only, so dev and the stress suite make no
+// extra request. It counts nothing until Analytics is enabled on the Vercel
+// project. Query strings are dropped before sending: ?u= is a shared profile
+// link, and a stranger's username is not a page view statistic.
+if (import.meta.env.PROD) {
+  inject({ mode: 'production', beforeSend: (e) => ({ ...e, url: e.url.split('?')[0] }) });
+}
 
 // Wipe the service worker + all caches, then hard-reload. This is the escape
 // hatch when a bad or stale cached bundle would otherwise trap the user on a
