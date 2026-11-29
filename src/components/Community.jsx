@@ -14,11 +14,12 @@ import {
 import { spaceIconFor } from "../lib/avatarIcon.js";
 import TrackRow from "./TrackRow.jsx";
 import { BadgeChip } from "./Badges.jsx";
+import { t, dateLocale } from '../lib/i18n.js';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
 function nameFor(profile) {
-  return profile?.display_name || (profile?.username ? `@${profile.username}` : 'Collector');
+  return profile?.display_name || (profile?.username ? `@${profile.username}` : t('comm.collector'));
 }
 
 function relativeTime(ts) {
@@ -26,13 +27,13 @@ function relativeTime(ts) {
   const d = new Date(ts).getTime();
   const diff = Date.now() - d;
   const m = Math.floor(diff / 60000);
-  if (m < 1) return 'just now';
-  if (m < 60) return `${m}m ago`;
+  if (m < 1) return t('time.now');
+  if (m < 60) return t('time.mAgo', { n: m });
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
+  if (h < 24) return t('time.hAgo', { n: h });
   const days = Math.floor(h / 24);
-  if (days < 7) return `${days}d ago`;
-  return new Date(ts).toLocaleDateString();
+  if (days < 7) return t('time.dAgo', { n: days });
+  return new Date(ts).toLocaleDateString(dateLocale());
 }
 
 function Avatar({ profile, size = 40, isOnline = false }) {
@@ -170,7 +171,7 @@ function CommentSection({ ownerUserId, recordLocalId, currentUserId, accentRGB, 
       setDraft('');
       reload();
     } catch (e) {
-      setPostError('Could not post comment. Please try again.');
+      setPostError(t('comm.postErr'));
       console.error(e);
     } finally {
       setPosting(false);
@@ -189,9 +190,9 @@ function CommentSection({ ownerUserId, recordLocalId, currentUserId, accentRGB, 
       </div>
 
       {loading ? (
-        <div className="text-white/25 text-[10px] font-mono py-2">Loading…</div>
+        <div className="text-white/25 text-[10px] font-mono py-2">{t('common.loading')}</div>
       ) : comments.length === 0 ? (
-        <div className="text-white/25 text-[10px] font-mono py-2">No comments yet. Start the conversation.</div>
+        <div className="text-white/25 text-[10px] font-mono py-2">{t('comm.noComments')}</div>
       ) : (
         <div className="space-y-3 mb-4">
           {comments.map(c => (
@@ -225,7 +226,7 @@ function CommentSection({ ownerUserId, recordLocalId, currentUserId, accentRGB, 
             value={draft}
             onChange={e => setDraft(e.target.value.slice(0, 300))}
             onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(); }}
-            placeholder="Add a comment…"
+            placeholder={t('comm.addComment')}
             rows={1}
             className="flex-1 resize-none rounded-xl px-3 py-2 text-[14px] outline-none"
             style={{ background: 'rgba(var(--fg),0.05)', border: '1px solid rgba(var(--fg),0.1)', color: 'var(--fg-hex)' }}
@@ -239,7 +240,7 @@ function CommentSection({ ownerUserId, recordLocalId, currentUserId, accentRGB, 
           </button>
         </div>
       ) : (
-        <div className="text-white/25 text-[10px] font-mono">Sign in to comment.</div>
+        <div className="text-white/25 text-[10px] font-mono">{t('comm.signIn')}</div>
       )}
       {postError && (
         <div className="text-red-400 text-[11px] mt-1.5">{postError}</div>
@@ -257,8 +258,8 @@ function RecordSocialModal({ record, owner, ownerUserId, currentUserId, accentRG
   const isTheirs = !!ownerUserId && ownerUserId !== currentUserId;
   const ownerName = owner?.username ? `@${owner.username}` : (owner?.display_name || 'this collector');
 
-  const tracks = (record.tracklist || []).filter(t => t && (t.title || t.position));
-  const playable = tracks.some(t => t.previewUrl);
+  const tracks = (record.tracklist || []).filter(tk => tk && (tk.title || tk.position));
+  const playable = tracks.some(tk => tk.previewUrl);
 
   // Previews play here exactly as they do in your own record detail. Same
   // <audio> element approach: one clip at a time, stopped when the sheet closes.
@@ -308,7 +309,7 @@ function RecordSocialModal({ record, owner, ownerUserId, currentUserId, accentRG
               </span>
             </button>
           ) : (
-            <span className="text-[11px] tracking-[0.25em] uppercase font-mono text-white/35">Record</span>
+            <span className="text-[11px] tracking-[0.25em] uppercase font-mono text-white/35">{t('comm.record')}</span>
           )}
           <button onClick={onClose} className="w-7 h-7 rounded-full flex items-center justify-center" style={{ border: '1px solid rgba(var(--fg),0.1)', color: 'rgba(var(--fg),0.45)' }}><X size={13} /></button>
         </div>
@@ -332,8 +333,8 @@ function RecordSocialModal({ record, owner, ownerUserId, currentUserId, accentRG
 
           {(record.tags?.length > 0 || record.genres?.length > 0) && (
             <div className="flex flex-wrap gap-1.5 mb-5">
-              {[...new Set([...(record.genres || []), ...(record.tags || [])])].slice(0, 8).map(t => (
-                <span key={t} className="px-2.5 py-1 rounded-full text-[11px] font-mono" style={{ background: 'rgba(var(--fg),0.05)', border: '1px solid rgba(var(--fg),0.08)', color: 'rgba(var(--fg),0.5)' }}>{t}</span>
+              {[...new Set([...(record.genres || []), ...(record.tags || [])])].slice(0, 8).map(tk => (
+                <span key={tk} className="px-2.5 py-1 rounded-full text-[11px] font-mono" style={{ background: 'rgba(var(--fg),0.05)', border: '1px solid rgba(var(--fg),0.08)', color: 'rgba(var(--fg),0.5)' }}>{tk}</span>
               ))}
             </div>
           )}
@@ -341,9 +342,9 @@ function RecordSocialModal({ record, owner, ownerUserId, currentUserId, accentRG
           {tracks.length > 0 && (
             <div className="mb-5">
               <div className="flex items-baseline justify-between mb-1.5">
-                <span className="text-[11px] tracking-[0.22em] uppercase font-mono text-white/35">Tracklist</span>
+                <span className="text-[11px] tracking-[0.22em] uppercase font-mono text-white/35">{t('rec.tracklist')}</span>
                 <span className="text-[11px] font-mono text-white/25">
-                  {playable ? 'Tap to play' : `${tracks.length} tracks`}
+                  {playable ? t('comm.tapPlay') : t('rec.tracksN', { count: tracks.length })}
                 </span>
               </div>
               <div className="space-y-0.5 -mx-2">
@@ -403,7 +404,7 @@ function FollowListModal({ userId, mode, onOpenProfile, onClose, accentRGB, onli
         <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-3.5"
           style={{ background: 'rgba(var(--bg),0.85)', backdropFilter: 'blur(20px)', borderBottom: '1px solid rgba(var(--fg),0.06)' }}>
           <span className="text-[11px] tracking-[0.25em] uppercase font-mono" style={{ color: 'rgba(var(--fg),0.35)' }}>
-            {mode === 'followers' ? 'Followers' : 'Following'}
+            {mode === 'followers' ? t('comm.followers') : t('comm.following')}
           </span>
           <button onClick={onClose} className="w-7 h-7 rounded-full flex items-center justify-center"
             style={{ border: '1px solid rgba(var(--fg),0.1)', color: 'rgba(var(--fg),0.45)' }}>
@@ -416,7 +417,7 @@ function FollowListModal({ userId, mode, onOpenProfile, onClose, accentRGB, onli
               <div className="w-5 h-5 rounded-full border-2 animate-spin" style={{ borderColor: 'rgba(var(--fg),0.1)', borderTopColor: `rgb(${accentRGB})` }} />
             </div>
           ) : list.length === 0 ? (
-            <div className="py-10 text-center text-[12px] font-mono" style={{ color: 'rgba(var(--fg),0.3)' }}>No one here yet.</div>
+            <div className="py-10 text-center text-[12px] font-mono" style={{ color: 'rgba(var(--fg),0.3)' }}>{t('comm.noOne')}</div>
           ) : (
             <div>
               {list.map(p => (
@@ -530,10 +531,10 @@ function PublicProfileView({ username, currentUserId, accentRGB, onBack, onOpenP
     // Row-level security hides a private profile exactly as it hides one that
     // does not exist, so the client genuinely cannot tell the two apart. Say
     // both rather than asserting the person is not here.
-    return <ProfileMessage onBack={onBack} title="Profile unavailable" body={`No public collector goes by @${username}. They may not have set that username, or their collection may be private.`} />;
+    return <ProfileMessage onBack={onBack} title={t('comm.unavailable')} body={t('comm.unavailableBody', { username })} />;
   }
   if (state === 'private') {
-    return <ProfileMessage onBack={onBack} title={`${nameFor(profile)}'s vault is private`} body="This collector hasn't made their collection public." profile={profile} />;
+    return <ProfileMessage onBack={onBack} title={t('comm.privateTitle', { name: nameFor(profile) })} body={t('comm.privateBody')} profile={profile} />;
   }
 
   const isMe = profile.id === currentUserId;
@@ -541,7 +542,7 @@ function PublicProfileView({ username, currentUserId, accentRGB, onBack, onOpenP
   return (
     <div className="pt-6 md:pt-10" style={{ animation: 'fadeUp 0.4s ease-out' }}>
       <button onClick={onBack} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] tracking-[0.12em] uppercase font-mono mb-6 transition-all" style={{ border: '1px solid rgba(var(--fg),0.10)', color: 'rgba(var(--fg),0.5)', background: 'rgba(var(--fg),0.03)' }}>
-        <CaretLeft size={12} /> Community
+        <CaretLeft size={12} /> {t('nav.community')}
       </button>
 
       {/* Header */}
@@ -553,26 +554,26 @@ function PublicProfileView({ username, currentUserId, accentRGB, onBack, onOpenP
           {profile.bio && <p className="text-[15px] mt-2 max-w-md leading-relaxed" style={{ color: 'rgba(var(--fg),0.6)' }}>{profile.bio}</p>}
           <div className="flex items-center gap-4 mt-3 text-[13px] font-mono text-white/45">
             <span className="inline-flex items-center gap-2">
-              <span><span style={{ color: 'rgba(var(--fg),0.8)' }}>{total}</span> records</span>
+              <span><span style={{ color: 'rgba(var(--fg),0.8)' }}>{total}</span> {t('comm.records', { count: total })}</span>
               {/* Rank earned by the size of the collection. Derived from the
                   public count, so it needs nothing from the owner's device. */}
               <BadgeChip count={total} />
             </span>
             <button onClick={() => setShowFollowModal('followers')} className="transition-colors hover:text-white/70">
-              <span style={{ color: 'rgba(var(--fg),0.8)' }}>{follow.followers}</span> followers
+              <span style={{ color: 'rgba(var(--fg),0.8)' }}>{follow.followers}</span> {t('comm.followersN', { count: follow.followers })}
             </button>
             <button onClick={() => setShowFollowModal('following')} className="transition-colors hover:text-white/70">
-              <span style={{ color: 'rgba(var(--fg),0.8)' }}>{follow.following}</span> following
+              <span style={{ color: 'rgba(var(--fg),0.8)' }}>{follow.following}</span> {t('comm.followingN')}
             </button>
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <button onClick={() => onShare(profile.username)} title="Copy profile link"
+          <button onClick={() => onShare(profile.username)} title={t('comm.copyLink')}
             className="w-10 h-10 rounded-full flex items-center justify-center transition-all" style={{ border: '1px solid rgba(var(--fg),0.12)', color: 'rgba(var(--fg),0.55)', background: 'rgba(var(--fg),0.04)' }}>
             <ShareNetwork size={16} />
           </button>
           {!isMe && currentUserId && onOpenChat && (
-            <button onClick={() => onOpenChat(profile)} title="Send message"
+            <button onClick={() => onOpenChat(profile)} title={t('comm.send')}
               className="w-10 h-10 rounded-full flex items-center justify-center transition-all" style={{ border: '1px solid rgba(var(--fg),0.12)', color: 'rgba(var(--fg),0.55)', background: 'rgba(var(--fg),0.04)' }}>
               <PaperPlaneTilt size={16} />
             </button>
@@ -583,7 +584,7 @@ function PublicProfileView({ username, currentUserId, accentRGB, onBack, onOpenP
               style={follow.isFollowing
                 ? { border: '1px solid rgba(var(--fg),0.15)', color: 'rgba(var(--fg),0.6)', background: 'rgba(var(--fg),0.05)' }
                 : { border: `1px solid rgba(${accentRGB},0.5)`, color: '#000', background: `rgb(${accentRGB})` }}>
-              {follow.isFollowing ? 'Following' : 'Follow'}
+              {follow.isFollowing ? t('comm.following') : t('comm.follow')}
             </button>
           )}
         </div>
@@ -591,7 +592,7 @@ function PublicProfileView({ username, currentUserId, accentRGB, onBack, onOpenP
 
       {/* Collection grid */}
       {records.length === 0 ? (
-        <div className="py-16 text-center text-white/30 text-xs font-mono">Nothing in this crate yet.</div>
+        <div className="py-16 text-center text-white/30 text-xs font-mono">{t('comm.emptyCrate')}</div>
       ) : (
         <>
           <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3 md:gap-4">
@@ -602,7 +603,7 @@ function PublicProfileView({ username, currentUserId, accentRGB, onBack, onOpenP
           {records.length < total && (
             <div className="flex justify-center mt-8">
               <button onClick={loadMore} disabled={loadingMore} className="px-6 py-2.5 rounded-full text-[13px] font-mono transition-all" style={{ border: '1px solid rgba(var(--fg),0.12)', color: 'rgba(var(--fg),0.6)', background: 'rgba(var(--fg),0.04)' }}>
-                {loadingMore ? 'Loading…' : `Load more (${total - records.length})`}
+                {loadingMore ? t('common.loading') : t('comm.loadMore', { n: total - records.length })}
               </button>
             </div>
           )}
@@ -626,7 +627,7 @@ function ProfileMessage({ title, body, onBack, profile }) {
       {profile && <div className="mb-4"><Avatar profile={profile} size={72} /></div>}
       <h2 className="text-xl font-display mb-2" style={{ color: 'rgba(var(--fg),0.85)' }}>{title}</h2>
       <p className="text-white/40 text-xs mb-6">{body}</p>
-      <button onClick={onBack} className="px-5 py-2.5 rounded-full text-xs font-mono" style={{ border: '1px solid rgba(var(--fg),0.12)', color: 'rgba(var(--fg),0.6)', background: 'rgba(var(--fg),0.04)' }}>Back to community</button>
+      <button onClick={onBack} className="px-5 py-2.5 rounded-full text-xs font-mono" style={{ border: '1px solid rgba(var(--fg),0.12)', color: 'rgba(var(--fg),0.6)', background: 'rgba(var(--fg),0.04)' }}>{t('comm.back')}</button>
     </div>
   );
 }
@@ -697,9 +698,9 @@ function CommunityHome({ currentUser, currentProfile, accentRGB, onOpenProfile, 
 
   return (
     <div className="pt-6 md:pt-10 max-w-2xl mx-auto" style={{ animation: 'fadeUp 0.4s ease-out' }}>
-      <div className="text-[11px] tracking-[0.35em] uppercase mb-5 text-white/30 font-mono">Community</div>
+      <div className="text-[11px] tracking-[0.35em] uppercase mb-5 text-white/30 font-mono">{t('nav.community')}</div>
       <h1 className="text-[31px] md:text-[41px] leading-[0.95] mb-8 font-display tracking-tight">
-        Connect with <span className="italic" style={{ color: 'rgba(var(--fg),0.45)' }}>likeminded collectors.</span>
+        {t('comm.headA')} <span className="italic" style={{ color: 'rgba(var(--fg),0.45)' }}>{t('comm.headB')}</span>
       </h1>
 
       {/* Messages. This used to be a third round button in the header, which is
@@ -714,9 +715,9 @@ function CommunityHome({ currentUser, currentProfile, accentRGB, onOpenProfile, 
             <ChatCircle size={18} weight={messageUnread > 0 ? 'fill' : 'regular'} />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="text-[15px] font-medium" style={{ color: 'rgba(var(--fg),0.85)' }}>Messages</div>
+            <div className="text-[15px] font-medium" style={{ color: 'rgba(var(--fg),0.85)' }}>{t('comm.messages')}</div>
             <div className="text-[12px] font-mono text-white/40">
-              {messageUnread > 0 ? `${messageUnread} unread` : 'Your conversations'}
+              {messageUnread > 0 ? t('comm.unread', { n: messageUnread }) : t('comm.convos')}
             </div>
           </div>
           {messageUnread > 0 && (
@@ -733,16 +734,16 @@ function CommunityHome({ currentUser, currentProfile, accentRGB, onOpenProfile, 
         <div className="flex-1 min-w-0">
           <div className="text-[15px] font-medium truncate" style={{ color: 'rgba(var(--fg),0.85)' }}>{nameFor(currentProfile)}</div>
           {hasUsername
-            ? <div className="text-[12px] font-mono text-white/40">@{currentProfile.username} · {isPublic ? 'Public' : 'Private'}</div>
-            : <div className="text-[12px] font-mono text-white/40">Set a username to share your vault</div>}
+            ? <div className="text-[12px] font-mono text-white/40">@{currentProfile.username} · {isPublic ? t('comm.public') : t('comm.private')}</div>
+            : <div className="text-[12px] font-mono text-white/40">{t('comm.setUsername')}</div>}
         </div>
         {hasUsername && isPublic ? (
           <div className="flex items-center gap-2">
-            <button onClick={() => onShare(currentProfile.username)} title="Copy profile link" className="w-9 h-9 rounded-full flex items-center justify-center" style={{ border: '1px solid rgba(var(--fg),0.12)', color: 'rgba(var(--fg),0.55)' }}><ShareNetwork size={15} /></button>
-            <button onClick={() => onOpenProfile(currentProfile.username)} className="px-4 py-2 rounded-full text-[12px] font-mono uppercase tracking-[0.1em]" style={{ border: `1px solid rgba(${accentRGB},0.4)`, color: `rgb(${accentRGB})`, background: `rgba(${accentRGB},0.1)` }}>View</button>
+            <button onClick={() => onShare(currentProfile.username)} title={t('comm.copyLink')} className="w-9 h-9 rounded-full flex items-center justify-center" style={{ border: '1px solid rgba(var(--fg),0.12)', color: 'rgba(var(--fg),0.55)' }}><ShareNetwork size={15} /></button>
+            <button onClick={() => onOpenProfile(currentProfile.username)} className="px-4 py-2 rounded-full text-[12px] font-mono uppercase tracking-[0.1em]" style={{ border: `1px solid rgba(${accentRGB},0.4)`, color: `rgb(${accentRGB})`, background: `rgba(${accentRGB},0.1)` }}>{t('comm.view')}</button>
           </div>
         ) : (
-          <button onClick={onOpenAccount} className="px-4 py-2 rounded-full text-[12px] font-mono uppercase tracking-[0.1em]" style={{ border: `1px solid rgba(${accentRGB},0.4)`, color: `rgb(${accentRGB})`, background: `rgba(${accentRGB},0.1)` }}>Set up</button>
+          <button onClick={onOpenAccount} className="px-4 py-2 rounded-full text-[12px] font-mono uppercase tracking-[0.1em]" style={{ border: `1px solid rgba(${accentRGB},0.4)`, color: `rgb(${accentRGB})`, background: `rgba(${accentRGB},0.1)` }}>{t('comm.setUp')}</button>
         )}
       </div>
 
@@ -770,7 +771,7 @@ function CommunityHome({ currentUser, currentProfile, accentRGB, onOpenProfile, 
       {/* Search */}
       <div className="relative mb-3">
         <MagnifyingGlass size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30" />
-        <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search collectors by name or @username"
+        <input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('comm.searchPh')}
           className="w-full pl-11 pr-4 py-3 rounded-xl text-xs outline-none"
           style={{ background: 'rgba(var(--fg),0.05)', border: '1px solid rgba(var(--fg),0.1)', color: 'var(--fg-hex)' }}
           onFocus={e => e.target.style.borderColor = `rgba(${accentRGB},0.4)`}
@@ -780,9 +781,9 @@ function CommunityHome({ currentUser, currentProfile, accentRGB, onOpenProfile, 
       {query.trim().length >= 2 && (
         <div className="mb-8">
           {searching ? (
-            <div className="text-white/25 text-[10px] font-mono py-3 px-1">Searching…</div>
+            <div className="text-white/25 text-[10px] font-mono py-3 px-1">{t('common.searching')}</div>
           ) : results.length === 0 ? (
-            <div className="text-white/25 text-[10px] font-mono py-3 px-1">No public collectors match "{query}".</div>
+            <div className="text-white/25 text-[10px] font-mono py-3 px-1">{t('comm.noMatch', { query })}</div>
           ) : (
             <div className="space-y-1.5">
               {results.map(p => (
@@ -803,7 +804,7 @@ function CommunityHome({ currentUser, currentProfile, accentRGB, onOpenProfile, 
       {query.trim().length < 2 && latestMembers.length > 0 && (
         <div className="mb-8">
           <div className="text-[11px] tracking-[0.25em] uppercase font-mono text-white/30 mb-2.5 flex items-center gap-1.5">
-            <Sparkle size={11} /> Newest members
+            <Sparkle size={11} /> {t('comm.newest')}
           </div>
           <div className="space-y-1.5">
             {latestMembers.map(p => (
@@ -818,7 +819,7 @@ function CommunityHome({ currentUser, currentProfile, accentRGB, onOpenProfile, 
                 <button onClick={() => followMember(p)} title={`Follow ${nameFor(p)}`}
                   className="shrink-0 flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-mono uppercase tracking-[0.1em] transition-all hover:opacity-80"
                   style={{ border: `1px solid rgba(${accentRGB},0.4)`, color: `rgb(${accentRGB})`, background: `rgba(${accentRGB},0.1)` }}>
-                  <Plus size={12} weight="bold" /> Follow
+                  <Plus size={12} weight="bold" /> {t('comm.follow')}
                 </button>
               </div>
             ))}
@@ -830,7 +831,7 @@ function CommunityHome({ currentUser, currentProfile, accentRGB, onOpenProfile, 
       {notifications.length > 0 && (
         <div className="mb-6">
           <div className="text-[11px] tracking-[0.25em] uppercase font-mono mb-3 flex items-center gap-1.5" style={{ color: 'rgba(34,197,94,0.7)' }}>
-            <Bell size={12} weight="fill" /> New activity on your records
+            <Bell size={12} weight="fill" /> {t('comm.activity')}
           </div>
           <div className="space-y-1.5">
             {notifications.map(notif => {
@@ -844,8 +845,8 @@ function CommunityHome({ currentUser, currentProfile, accentRGB, onOpenProfile, 
                     <div className="text-[13px] leading-snug" style={{ color: 'rgba(var(--fg),0.8)' }}>
                       <span className="font-medium">{nameFor(notif.actor)}</span>
                       {notif.type === 'reaction'
-                        ? <span className="text-white/45"> reacted {notif.emoji} to your record</span>
-                        : <span className="text-white/45"> commented on your record</span>}
+                        ? <span className="text-white/45"> {t('comm.reacted', { emoji: notif.emoji })}</span>
+                        : <span className="text-white/45"> {t('comm.commented')}</span>}
                       {record && <span className="font-medium" style={{ color: 'rgba(var(--fg),0.65)' }}> {record.artist} {record.title ? `— ${record.title}` : ''}</span>}
                     </div>
                     {notif.type === 'comment' && notif.body && (
@@ -862,15 +863,15 @@ function CommunityHome({ currentUser, currentProfile, accentRGB, onOpenProfile, 
 
       {/* Feed */}
       <div className="text-[11px] tracking-[0.25em] uppercase font-mono text-white/35 mb-4 mt-4 flex items-center gap-1.5">
-        <Users size={12} /> Recent adds from people you follow
+        <Users size={12} /> {t('comm.recent')}
       </div>
       {feedLoading ? (
-        <div className="text-white/25 text-[10px] font-mono py-3">Loading feed…</div>
+        <div className="text-white/25 text-[10px] font-mono py-3">{t('comm.loadingFeed')}</div>
       ) : feed.length === 0 ? (
         <div className="rounded-2xl p-8 text-center" style={{ background: 'rgba(var(--fg),0.03)', border: '1px solid rgba(var(--fg),0.06)' }}>
           <Users size={28} weight="thin" className="opacity-20 mx-auto mb-3" />
-          <p className="text-white/40 text-xs mb-1">Your feed is quiet.</p>
-          <p className="text-white/25 text-[10px] font-mono">Search for collectors above and follow them to see what they add.</p>
+          <p className="text-white/40 text-xs mb-1">{t('comm.quiet')}</p>
+          <p className="text-white/25 text-[10px] font-mono">{t('comm.quietBody')}</p>
         </div>
       ) : (() => {
         // Group all feed items by owner, preserving first-appearance order
@@ -907,14 +908,14 @@ function CommunityHome({ currentUser, currentProfile, accentRGB, onOpenProfile, 
                       {nameFor(group.owner)}
                     </div>
                     <div className="text-[11px] font-mono text-white/30">
-                      {group.records.length} record{group.records.length !== 1 ? 's' : ''}&nbsp;·&nbsp;{relativeTime(group.latestAt)}
+                      {t('explore.n', { count: group.records.length })}&nbsp;·&nbsp;{relativeTime(group.latestAt)}
                     </div>
                   </div>
                   {group.owner.username && (
                     <button onClick={() => onOpenProfile(group.owner.username)}
                       className="shrink-0 flex items-center gap-1 text-[12px] font-mono px-3 py-1.5 rounded-full transition-all"
                       style={{ border: `1px solid rgba(${accentRGB},0.3)`, color: `rgba(${accentRGB},0.85)`, background: `rgba(${accentRGB},0.08)` }}>
-                      View
+                      {t('comm.view')}
                     </button>
                   )}
                 </div>
@@ -972,7 +973,7 @@ export default function CommunityView({ currentUser, currentProfile, accentRGB, 
     if (!username) return;
     const url = `${window.location.origin}/?u=${encodeURIComponent(username)}`;
     navigator.clipboard?.writeText(url).then(() => {
-      setToast('Profile link copied');
+      setToast(t('comm.copied'));
       setTimeout(() => setToast(''), 2200);
     }).catch(() => {
       setToast(url);

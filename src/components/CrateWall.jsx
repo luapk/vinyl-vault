@@ -103,8 +103,8 @@ export default function CrateWall({ records, onSelect, accentRGB }) {
       g.fillStyle = `rgba(${fg},0.85)`; g.textAlign = 'left';
       g.fillText(l.name.toUpperCase().slice(0, 22), 4, 32);
       g.fillStyle = `rgb(${accentRGB})`; g.textAlign = 'right'; g.fillText(String(l.count), 508, 32);
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(l.width, l.width / 8), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0, depthWrite: false }));
+      const tk = new THREE.CanvasTexture(c); tk.colorSpace = THREE.SRGBColorSpace;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(l.width, l.width / 8), new THREE.MeshBasicMaterial({ map: tk, transparent: true, opacity: 0, depthWrite: false }));
       m.position.set(l.x, l.y, l.z);
       scene.add(m);
       return m;
@@ -112,8 +112,8 @@ export default function CrateWall({ records, onSelect, accentRGB }) {
 
     // ---- cameras that frame each layout
     const fit = (w, h) => {
-      const t = Math.tan((FOV / 2) * Math.PI / 180);
-      return Math.max(h / 2 / t, w / 2 / (t * camera.aspect)) * 1.08;
+      const tk = Math.tan((FOV / 2) * Math.PI / 180);
+      return Math.max(h / 2 / tk, w / 2 / (tk * camera.aspect)) * 1.08;
     };
     const wallCam = () => ({ pos: new THREE.Vector3(0, 0, fit(wall.width, wall.height)), tgt: new THREE.Vector3(0, 0, 0) });
     const crateCam = () => {

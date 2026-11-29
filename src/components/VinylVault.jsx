@@ -34,6 +34,7 @@ import { uploadUserCover } from '../lib/coverCache.js';
 import TrackRow from './TrackRow.jsx';
 import EqBars from './EqBars.jsx';
 import DemoReel, { ReelPill } from './DemoReel.jsx';
+import LanguageSelect from './LanguageSelect.jsx';
 import CrateDig from './CrateDig.jsx';
 import { createPortal } from 'react-dom';
 import { flyCover } from '../lib/coverFlight.js';
@@ -45,6 +46,7 @@ import { safeSetItem } from '../lib/localCache.js';
 import { unfiledRecords, normalizeCrateMeta, mergeCrateMeta, coverage } from '../lib/smartCrates.js';
 import { supabase } from '../lib/supabase.js';
 import { homeStats } from '../lib/homeStats.js';
+import { t, tList, useLang, dateLocale } from '../lib/i18n.js';
 
 // ----- Genre crate list (must match api/lib/vision.js GENRE_CRATES) ---------
 
@@ -103,7 +105,7 @@ function VinylColorSelect({ value, onChange }) {
           boxShadow: `inset 0 0 0 1px ${current.border || 'rgba(255,255,255,0.18)'}`,
         }} />
         <span style={{ fontSize: 16, fontFamily: 'monospace', color: `rgba(var(--fg),0.45)` }}>
-          {current.label}
+          {t(`vinyl.${current.id}`)}
         </span>
       </button>
       {open && (
@@ -115,7 +117,7 @@ function VinylColorSelect({ value, onChange }) {
           display: 'flex', flexWrap: 'wrap', gap: 5, width: 162,
         }}>
           {VINYL_COLORS.map(({ id, label, bg, border }) => (
-            <button key={id} title={label} onClick={() => { onChange(id); setOpen(false); }}
+            <button key={id} title={t(`vinyl.${id}`)} onClick={() => { onChange(id); setOpen(false); }}
               style={{
                 width: 22, height: 22, borderRadius: '50%', border: 'none', padding: 0, cursor: 'pointer', flexShrink: 0,
                 background: bg,
@@ -154,7 +156,7 @@ function rankCratesForRelease(crateNames, release, limit = 3) {
   const tokenize = (s) => (s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
 
   const weights = new Map();
-  const bump = (tokens, w) => tokens.forEach((t) => weights.set(t, (weights.get(t) || 0) + w));
+  const bump = (tokens, w) => tokens.forEach((tk) => weights.set(tk, (weights.get(tk) || 0) + w));
   bump((release.genres || []).flatMap(tokenize), 3);
   bump((release.suggestedBoxes || []).flatMap(tokenize), 2);
   bump(tokenize(release.artist), 1);
@@ -172,7 +174,7 @@ function rankCratesForRelease(crateNames, release, limit = 3) {
   return unique
     .map((name, i) => {
       const lname = name.toLowerCase().trim();
-      let score = tokenize(name).reduce((sum, t) => sum + (weights.get(t) || 0), 0);
+      let score = tokenize(name).reduce((sum, tk) => sum + (weights.get(tk) || 0), 0);
       if (boxSet.has(lname)) score += 6;   // AI named this exact crate for this release
       if (genreSet.has(lname)) score += 5;
       return { name, score, i };
@@ -214,10 +216,10 @@ const resizeImage = (file, maxDim = 1500, quality = 0.85) =>
 // has already retried it, and the right advice is to wait rather than to sign
 // out.
 function describeScanFailure(status) {
-  if (status === 503) return 'Could not verify your session just now -- the service is busy. Give it a moment and try again.';
-  if (status === 504 || status === 408) return 'That took too long to load. Try it again in a moment.';
-  if (status >= 500) return 'Something went wrong pulling the release. Try it again in a moment.';
-  return `Could not load that release (error ${status}).`;
+  if (status === 503) return t('err.verifyBusy');
+  if (status === 504 || status === 408) return t('err.slow');
+  if (status >= 500) return t('err.release5xx');
+  return t('err.releaseCode', { status });
 }
 
 const GREY = { r: 200, g: 200, b: 200 };
@@ -354,7 +356,7 @@ const bpmCache = new Map();
 let _sharedCamStream = null;
 
 function streamIsLive(s) {
-  return !!s && s.getVideoTracks().some(t => t.readyState === 'live');
+  return !!s && s.getVideoTracks().some(tk => tk.readyState === 'live');
 }
 
 // Ask for the highest practical sensor resolution. In a portrait viewport the
@@ -372,7 +374,7 @@ async function acquireCameraStream() {
 }
 
 function releaseCameraStream() {
-  _sharedCamStream?.getTracks().forEach(t => t.stop());
+  _sharedCamStream?.getTracks().forEach(tk => tk.stop());
   _sharedCamStream = null;
 }
 
@@ -609,88 +611,22 @@ function getGreeting(name) {
   // Greetings: six words max, including the name. Dry, laconic, a little
   // sarcastic, ultimately pointing at the dig. The idle view bolds the clause
   // before the first period and dims the rest, so a short two-beat lands well.
+  // The pools live in the language files (greet.*); the translations are
+  // shorter pools written for the language, not line-by-line copies.
   const hour = new Date().getHours();
-  let pool;
-  if (hour >= 3 && hour < 5) {
-    pool = [
-      `3am again, ${name}. Respectable.`,
-      `Still up, ${name}? Figures.`,
-      `The records waited, ${name}.`,
-      `Sleep's overrated anyway, ${name}.`,
-      `Witching hour, ${name}. Dig.`,
-      `${name}, the vault never sleeps.`,
-      `One more record, ${name}? Sure.`,
-      `Nocturnal as ever, ${name}.`,
-    ];
-  } else if (hour >= 5 && hour < 8) {
-    pool = [
-      `Dawn patrol, ${name}. Respect.`,
-      `Up early, ${name}. Good.`,
-      `Coffee and crates, ${name}?`,
-      `Rise and spin, ${name}.`,
-      `Early bird digs deep, ${name}.`,
-      `Morning, ${name}. Beat the rush.`,
-      `First light, first find, ${name}.`,
-      `Sunrise sorting, ${name}? Bold.`,
-    ];
-  } else if (hour >= 8 && hour < 12) {
-    pool = [
-      `Morning, ${name}. The stack waits.`,
-      `Coffee first, ${name}. Then crates.`,
-      `Fresh start, ${name}. Dig in.`,
-      `Morning, ${name}. Yesterday's haul judges.`,
-      `Back at it, ${name}. Good.`,
-      `Morning, ${name}. Files won't sort themselves.`,
-      `Bright and early, ${name}.`,
-      `${name}, the crates missed you.`,
-    ];
-  } else if (hour >= 12 && hour < 14) {
-    pool = [
-      `Midday, ${name}. Still digging?`,
-      `Lunch can wait, ${name}.`,
-      `Back at it, ${name}?`,
-      `Half the day, ${name}. Dig on.`,
-      `Noon, ${name}. The stack grew.`,
-      `Midday dig, ${name}? Respectable.`,
-    ];
-  } else if (hour >= 14 && hour < 17) {
-    pool = [
-      `Afternoon, ${name}. File three, buy none.`,
-      `Afternoon, ${name}. The shelf's full again.`,
-      `Back digging, ${name}. Naturally.`,
-      `Afternoon, ${name}. Ready to dig?`,
-      `Prime crate hours, ${name}.`,
-      `Afternoon, ${name}. No willpower required.`,
-      `${name}, that white label awaits.`,
-    ];
-  } else if (hour >= 17 && hour < 21) {
-    pool = [
-      `Evening, ${name}. Time to spin.`,
-      `Evening, ${name}. Pull a set.`,
-      `Golden hour, ${name}. Dig in.`,
-      `Evening, ${name}. What's going in?`,
-      `The vault awaits, ${name}.`,
-      `Prime time, ${name}. Load up.`,
-      `Evening, ${name}. Gig bag's hopeful.`,
-      `Showtime soon, ${name}. Dig.`,
-    ];
-  } else {
-    pool = [
-      `Late, ${name}. The wantlist's open.`,
-      `Night, ${name}. Best finds happen now.`,
-      `Still at it, ${name}. Respect.`,
-      `Night owl, ${name}? Naturally.`,
-      `Midnight crates, ${name}. Dangerous.`,
-      `Late, ${name}. Order it anyway.`,
-      `The needle rests, ${name}. You don't.`,
-      `After midnight, ${name}. No regrets.`,
-    ];
-  }
-  return pool[Math.floor(Math.random() * pool.length)];
+  const slot = hour >= 3 && hour < 5 ? 'small' : hour >= 5 && hour < 8 ? 'dawn'
+    : hour >= 8 && hour < 12 ? 'morning' : hour >= 12 && hour < 14 ? 'noon'
+    : hour >= 14 && hour < 17 ? 'afternoon' : hour >= 17 && hour < 21 ? 'evening' : 'night';
+  const pool = tList(`greet.${slot}`);
+  const line = pool[Math.floor(Math.random() * pool.length)] || '{name}';
+  return line.replace(/\{name\}/g, name);
 }
 
 
 export default function VinylVault() {
+  // The whole tree re-renders in a new language from here (nothing below is
+  // memoised), so a switch in the account panel takes effect in place.
+  const lang = useLang();
   const { isDark, toggleTheme } = useTheme();
   const { user, profile, loading: authLoading, isAdmin, accessToken, signIn, signUp, signOut, signInWithGoogle, isSupabaseEnabled, updateDisplayName, updateProfile, updateAvatar, updatePreferences, refreshProfile } = useAuth();
   const { tier, isPaid, isActive, startCheckout, openPortal } = useSubscription(user, profile);
@@ -713,8 +649,8 @@ export default function VinylVault() {
   // "ended" event, so a per-clip timer stands in; +400ms covers decode/start.
   const [splashHold, setSplashHold] = useState(isSupabaseEnabled);
   useEffect(() => {
-    const t = setTimeout(() => setSplashHold(false), (splashClip.dur || 6) * 1000 + 400);
-    return () => clearTimeout(t);
+    const tk = setTimeout(() => setSplashHold(false), (splashClip.dur || 6) * 1000 + 400);
+    return () => clearTimeout(tk);
   }, []);
 
   const [appView, setAppView] = useState("scan"); // scan | collection | batch | about | admin
@@ -756,11 +692,11 @@ export default function VinylVault() {
     };
   }, []);
 
-  const displayName = user?.user_metadata?.display_name || profile?.display_name || user?.email?.split('@')[0] || 'there';
-  // Regenerate greeting when the display name changes (e.g. after saving account settings)
-  const greetingRef = useRef({ name: null, text: null });
-  if (user && greetingRef.current.name !== displayName) {
-    greetingRef.current = { name: displayName, text: getGreeting(displayName) };
+  const displayName = user?.user_metadata?.display_name || profile?.display_name || user?.email?.split('@')[0] || t('greet.there');
+  // Regenerate greeting when the display name or the language changes
+  const greetingRef = useRef({ name: null, lang: null, text: null });
+  if (user && (greetingRef.current.name !== displayName || greetingRef.current.lang !== lang)) {
+    greetingRef.current = { name: displayName, lang, text: getGreeting(displayName) };
   }
   const greeting = user ? greetingRef.current.text : null;
   // A signed-out visitor's first screen is the promo reel, then the tiers.
@@ -999,7 +935,7 @@ export default function VinylVault() {
     // Settle first. The cached collection renders before the cloud load lands,
     // so evaluating on the first frame would fire a card for 50 and then
     // another for 500 a second later.
-    const t = setTimeout(() => {
+    const tk = setTimeout(() => {
       const { badges, ledger: updated, changed } = planAllCelebrations(badgeValues, ledgerRef.current);
       if (changed) {
         ledgerRef.current = updated;
@@ -1012,7 +948,7 @@ export default function VinylVault() {
         setBadgeQueue(q => [...q.filter(b => !badges.some(n => n.suite.id === b.suite.id)), ...badges]);
       }
     }, 1500);
-    return () => clearTimeout(t);
+    return () => clearTimeout(tk);
   }, [badgeKey, userId]);
 
   // Dates come from the collection (the day the tally first reached each
@@ -1025,7 +961,7 @@ export default function VinylVault() {
   const updateReleaseBpm = useCallback((trackIdx, bpm) => {
     setRelease(prev => {
       if (!prev) return prev;
-      const tracklist = prev.tracklist.map((t, i) => i === trackIdx ? { ...t, bpm } : t);
+      const tracklist = prev.tracklist.map((tk, i) => i === trackIdx ? { ...tk, bpm } : tk);
       return { ...prev, tracklist };
     });
   }, []);
@@ -1033,7 +969,7 @@ export default function VinylVault() {
   const toggleReleaseHot = useCallback((trackIdx) => {
     setRelease(prev => {
       if (!prev) return prev;
-      const tracklist = prev.tracklist.map((t, i) => i === trackIdx ? { ...t, hot: !t.hot } : t);
+      const tracklist = prev.tracklist.map((tk, i) => i === trackIdx ? { ...tk, hot: !tk.hot } : tk);
       return { ...prev, tracklist };
     });
   }, []);
@@ -1113,8 +1049,8 @@ export default function VinylVault() {
     const base64Data = dataUrl.split(",")[1];
     const response = await scanFetch({ image: base64Data, mediaType: "image/jpeg" }, signal);
     if (response.status === 402) throw new Error("scan_limit_reached");
-    if (response.status === 401) throw new Error("Your session expired. Sign out and back in, then try again.");
-    if (response.status === 503) throw new Error("The server is busy. Your records are safe. Wait a moment and scan again.");
+    if (response.status === 401) throw new Error(t('err.session'));
+    if (response.status === 503) throw new Error(t('err.busy'));
     if (!response.ok) {
       const errorBody = await response.text();
       throw new Error(`API ${response.status}: ${errorBody.slice(0, 200)}`);
@@ -1126,14 +1062,14 @@ export default function VinylVault() {
   // device, so the server only has to look it up. One Discogs call, no upload.
   const processBarcode = async (code) => {
     setPhase("processing");
-    setStatus("Looking up barcode");
+    setStatus(t('status.barcode'));
     setErrorMsg("");
     setImageUrl(null);
     try {
       const response = await scanFetch({ barcode: code }, undefined);
       if (response.status === 402) { setPhase("idle"); setShowPricingModal(true); return; }
-      if (response.status === 401) throw new Error("Your session expired. Sign out and back in, then try again.");
-      if (response.status === 503) throw new Error("The server is busy. Your records are safe. Wait a moment and scan again.");
+      if (response.status === 401) throw new Error(t('err.session'));
+      if (response.status === 503) throw new Error(t('err.busy'));
       if (!response.ok) throw new Error(`API ${response.status}`);
       const data = await response.json();
       if (data.status === "complete") {
@@ -1149,14 +1085,14 @@ export default function VinylVault() {
       } else if (data.status === "not_found") {
         // The barcode read fine, Discogs simply has no pressing carrying it --
         // common for older and underground vinyl. Point at the photo scan.
-        setErrorMsg(`No release on Discogs carries barcode ${data.barcode}. Try scanning the label instead.`);
+        setErrorMsg(t('err.noBarcode', { barcode: data.barcode }));
         setPhase("error");
       } else {
-        throw new Error(data.error || "Unexpected response");
+        throw new Error(data.error || t('err.unexpected'));
       }
     } catch (err) {
       console.error(err);
-      setErrorMsg(err.message || "Barcode lookup failed");
+      setErrorMsg(err.message || t('err.barcodeFailed'));
       setPhase("error");
     }
   };
@@ -1165,7 +1101,7 @@ export default function VinylVault() {
     const controller = new AbortController();
     scanAbortRef.current = controller;
     setPhase("processing");
-    setStatus("Reading sleeve");
+    setStatus(t('status.reading'));
     setErrorMsg("");
     try {
       const dataUrl = await resizeImage(file);
@@ -1173,7 +1109,7 @@ export default function VinylVault() {
       const color = await extractDominantColor(dataUrl);
       setAccent(color);
       await new Promise((r) => setTimeout(r, 400));
-      setStatus("Searching Discogs");
+      setStatus(t('status.searching'));
       let data;
       try {
         data = await scanDataUrl(dataUrl, controller.signal);
@@ -1198,12 +1134,12 @@ export default function VinylVault() {
         const coverSrc = data.release.coverUrl || null;
         if (coverSrc) { const c = await extractDominantColor(coverSrc); setAccent(c); }
       } else {
-        throw new Error(data.error || "Unexpected response");
+        throw new Error(data.error || t('err.unexpected'));
       }
     } catch (err) {
       if (err.name === "AbortError") return null; // user cancelled; cancelScan already reset the UI
       console.error(err);
-      setErrorMsg(err.message || "Identification failed");
+      setErrorMsg(err.message || t('err.identify'));
       setPhase("error");
     } finally {
       if (scanAbortRef.current === controller) scanAbortRef.current = null;
@@ -1251,11 +1187,11 @@ export default function VinylVault() {
     let timedOut = false;
     const pickTimeoutId = setTimeout(() => { timedOut = true; controller.abort(); }, 50000);
     setPhase("processing");
-    setStatus("Pulling release data");
+    setStatus(t('status.pulling'));
     setErrorMsg("");
     try {
       const response = await scanFetch({ discogsId: candidate.id, vision: visionData }, controller.signal);
-      if (response.status === 401) throw new Error('Your session expired. Sign out and back in, then try again.');
+      if (response.status === 401) throw new Error(t('err.session'));
       if (!response.ok) throw new Error(describeScanFailure(response.status));
       const data = await response.json();
       if (controller.signal.aborted) return;
@@ -1265,14 +1201,14 @@ export default function VinylVault() {
         setPhase("result");
         if (data.release.coverUrl) { const c = await extractDominantColor(data.release.coverUrl); setAccent(c); }
       } else {
-        throw new Error(data.error || "Unexpected response");
+        throw new Error(data.error || t('err.unexpected'));
       }
     } catch (err) {
       if (err.name === "AbortError" && !timedOut) return; // user cancelled; cancelScan reset the view
       console.error(err);
       setErrorMsg(timedOut
-        ? 'That release took too long to load. Discogs may be slow right now -- try it again.'
-        : (err.message || "Failed to pull release data"));
+        ? t('err.releaseSlow')
+        : (err.message || t('err.releaseFailed')));
       setPhase("error");
     } finally {
       clearTimeout(pickTimeoutId);
@@ -1292,7 +1228,7 @@ export default function VinylVault() {
     ];
     const toSave = { ...release, coverUrl, images: extraImages, mediaCondition: conditions.mediaCondition || '', sleeveCondition: conditions.sleeveCondition || '' };
     playSaveChime();
-    addRecord(toSave, pendingCrates).catch(err => setErrorMsg(`Saved locally but failed to sync: ${err.message}`));
+    addRecord(toSave, pendingCrates).catch(err => setErrorMsg(t('err.syncFailed', { message: err.message })));
     setSavedId(`${release.artist}|${release.title}`);
     setSaveAnim({ release: toSave });
     setTimeout(() => setSaveAnim(null), 2200);
@@ -1340,7 +1276,7 @@ export default function VinylVault() {
       fileArray.map(file =>
         resizeImage(file, 1200, 0.8)
           .then(dataUrl => ({ dataUrl, error: null }))
-          .catch(() => ({ dataUrl: null, error: "Could not read image file" }))
+          .catch(() => ({ dataUrl: null, error: t('err.imageRead') }))
       )
     );
 
@@ -1397,12 +1333,12 @@ export default function VinylVault() {
           q[i] = { ...q[i], status: "disambiguation", candidates: data.candidates, vision: data.vision };
           syncQueue(q);
         } else {
-          q[i] = { ...q[i], status: "error", errorMsg: "Unexpected server response" };
+          q[i] = { ...q[i], status: "error", errorMsg: t('err.unexpected') };
           syncQueue(q);
         }
       } catch (batchErr) {
         clearTimeout(timeoutId);
-        const errMsg = batchErr?.name === "AbortError" ? "Timed out" : (batchErr?.message || "Unknown error");
+        const errMsg = batchErr?.name === "AbortError" ? t('err.timedOut') : (batchErr?.message || t('err.unknown'));
         console.error(`[batch] item ${i} error:`, errMsg);
         const q = [...batchQueueRef.current];
         q[i] = { ...q[i], status: "error", errorMsg: errMsg };
@@ -1437,11 +1373,11 @@ export default function VinylVault() {
         const disambigRelease = !data.release.coverUrl && disambigScanUrl ? { ...data.release, coverUrl: disambigScanUrl } : data.release;
         addRecord(disambigRelease, []).catch(console.error);
       } else {
-        latest[itemIdx] = { ...latest[itemIdx], status: "error", errorMsg: data.error || "Unexpected server response" };
+        latest[itemIdx] = { ...latest[itemIdx], status: "error", errorMsg: data.error || t('err.unexpected') };
       }
       syncQueue(latest);
     } catch (resolveErr) {
-      const errMsg = resolveErr?.name === "AbortError" ? "Timed out" : (resolveErr?.message || "Unknown error");
+      const errMsg = resolveErr?.name === "AbortError" ? t('err.timedOut') : (resolveErr?.message || t('err.unknown'));
       console.error(`[batch] resolve item ${itemIdx} error:`, errMsg);
       const latest = [...batchQueueRef.current];
       latest[itemIdx] = { ...latest[itemIdx], status: "error", errorMsg: errMsg };
@@ -1458,19 +1394,19 @@ export default function VinylVault() {
   const navAccentRGB = legibleAccentRGB(accent, isDark);
 
   const navItems = [
-    { id: "scan", label: "Scan", icon: Scan },
-    { id: "collection", label: collection.length ? `Collection (${collection.length})` : "Collection", icon: VinylRecord},
+    { id: "scan", label: t('nav.scan'), icon: Scan },
+    { id: "collection", label: collection.length ? t('nav.collectionN', { count: collection.length }) : t('nav.collection'), icon: VinylRecord},
     // Wishlist sits beside Collection because it is the same idea one step
     // earlier: records you have, records you are after. Trace inside it is
     // Resident-only, but the tab itself is not -- a locked tab teaches nobody
     // what they would be paying for.
-    { id: "wishlist", label: "Wishlist", icon: Binoculars, locked: !can('wishlist') },
+    { id: "wishlist", label: t('nav.wishlist'), icon: Binoculars, locked: !can('wishlist') },
     // Tracks is a Selector feature. Free users still see the tab, with a lock:
     // hiding it means nobody ever discovers what they would be paying for.
     // The BPM sorter is what Resident buys, alongside Trace. Free and Selector
     // users still see the tab with a lock: hiding it means nobody discovers
     // what they would be paying for.
-    ...(collection.length ? [{ id: "tracks", label: "Tracks", icon: MusicNotes, locked: !can('bpmSorter') }] : []),
+    ...(collection.length ? [{ id: "tracks", label: t('nav.tracks'), icon: MusicNotes, locked: !can('bpmSorter') }] : []),
   ];
 
   return (
@@ -1554,7 +1490,7 @@ export default function VinylVault() {
                 records, and moving it here is what gives the tab row the space
                 to stop wrapping. Its badge carries messages as well as
                 notifications, because messages now live inside it. */}
-            <button onClick={openCommunityHome} title="Community" aria-label="Community"
+            <button onClick={openCommunityHome} title={t('nav.community')} aria-label={t('nav.community')}
               aria-current={appView === 'community' ? 'page' : undefined}
               className="relative w-8 h-8 rounded-full flex items-center justify-center transition-opacity hover:opacity-70"
               style={appView === 'community'
@@ -1567,13 +1503,13 @@ export default function VinylVault() {
                 </span>
               )}
             </button>
-            <button onClick={() => setShowAccount(true)} title="Account settings"
+            <button onClick={() => setShowAccount(true)} title={t('nav.account')}
               className={`w-8 h-8 rounded-full overflow-hidden flex items-center justify-center transition-opacity hover:opacity-70${profile?.avatar_url ? '' : ' vv-avatar-fallback'}`}
               style={profile?.avatar_url
                 ? { border: "1px solid rgba(var(--fg),0.18)", background: "rgba(var(--fg),0.06)" }
                 : undefined}>
               {profile?.avatar_url
-                ? <img src={profile.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+                ? <img src={profile.avatar_url} alt={t('nav.profile')} className="w-full h-full object-cover" />
                 : (() => { const SpaceIcon = spaceIconFor(profile || { id: user?.id, email: user?.email }); return <SpaceIcon size={17} weight="regular" />; })()
               }
             </button>
@@ -1601,7 +1537,7 @@ export default function VinylVault() {
               <>
                 <div className="flex justify-center pt-4 pb-1">
                   <button onClick={newScan} className="text-[14px] tracking-[0.15em] uppercase font-mono px-5 py-2 rounded-full transition-all" style={{ border: "1px solid rgba(var(--fg),0.10)", color: "rgba(var(--fg),0.40)", background: "rgba(var(--fg),0.03)" }}>
-                    New scan
+                    {t('result.newScan')}
                   </button>
                 </div>
                 <DisambiguationView candidates={candidates} vision={visionData} imageUrl={imageUrl} accentRGB={accentRGB} onPick={pickCandidate} onManual={() => setPhase("manual")} />
@@ -1815,9 +1751,9 @@ function PWAInstallBanner({ accentRGB }) {
             <DeviceMobile size={20} style={{ color: `rgb(${accentRGB})` }} />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-[15px] font-display text-white/90 mb-0.5">Install {APP_NAME}</div>
+            <div className="text-[15px] font-display text-white/90 mb-0.5">{t('pwa.title', { app: APP_NAME })}</div>
             <div className="text-[12.5px] font-mono leading-relaxed text-white/45">
-              Add it to your home screen for full-screen scanning and a camera that only asks permission once.
+              {t('pwa.body')}
             </div>
 
             {!showIosSteps && (
@@ -1826,34 +1762,34 @@ function PWAInstallBanner({ accentRGB }) {
                   <button onClick={async () => { const ok = await promptInstall(); if (ok) dismiss(); }}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12px] tracking-[0.12em] uppercase font-mono transition-all"
                     style={{ background: `rgba(${accentRGB},0.18)`, border: `1px solid rgba(${accentRGB},0.4)`, color: `rgb(${accentRGB})` }}>
-                    <DownloadSimple size={14} weight="bold" />Install
+                    <DownloadSimple size={14} weight="bold" />{t('pwa.install')}
                   </button>
                 ) : (
                   <button onClick={() => setShowIosSteps(true)}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12px] tracking-[0.12em] uppercase font-mono transition-all"
                     style={{ background: `rgba(${accentRGB},0.18)`, border: `1px solid rgba(${accentRGB},0.4)`, color: `rgb(${accentRGB})` }}>
-                    <Export size={14} weight="bold" />How to add
+                    <Export size={14} weight="bold" />{t('pwa.how')}
                   </button>
                 )}
                 <button onClick={dismiss}
                   className="px-3 py-2 rounded-full text-[12px] tracking-[0.12em] uppercase font-mono transition-all"
                   style={{ color: 'rgba(var(--fg),0.45)' }}>
-                  Not now
+                  {t('common.notNow')}
                 </button>
               </div>
             )}
 
             {showIosSteps && (
               <div className="mt-3 text-[12.5px] font-mono text-white/55 space-y-1.5">
-                <div className="flex items-center gap-2"><span style={{ color: `rgb(${accentRGB})` }}>1.</span> Tap the Share button <Export size={14} className="inline -mt-0.5" /> in Safari's toolbar</div>
-                <div className="flex items-center gap-2"><span style={{ color: `rgb(${accentRGB})` }}>2.</span> Scroll down and tap <span className="text-white/80">Add to Home Screen</span></div>
-                <div className="flex items-center gap-2"><span style={{ color: `rgb(${accentRGB})` }}>3.</span> Tap <span className="text-white/80">Add</span> — done</div>
-                <button onClick={dismiss} className="mt-1 px-3 py-1.5 rounded-full text-[11px] tracking-[0.12em] uppercase font-mono" style={{ color: 'rgba(var(--fg),0.45)', border: '1px solid rgba(var(--fg),0.12)' }}>Got it</button>
+                <div className="flex items-center gap-2"><span style={{ color: `rgb(${accentRGB})` }}>1.</span> {t('pwa.step1a')} <Export size={14} className="inline -mt-0.5" /> {t('pwa.step1b')}</div>
+                <div className="flex items-center gap-2"><span style={{ color: `rgb(${accentRGB})` }}>2.</span> {t('pwa.step2')} <span className="text-white/80">{t('pwa.addHome')}</span></div>
+                <div className="flex items-center gap-2"><span style={{ color: `rgb(${accentRGB})` }}>3.</span> {t('pwa.step3a')} <span className="text-white/80">{t('pwa.add')}</span>{t('pwa.step3b')}</div>
+                <button onClick={dismiss} className="mt-1 px-3 py-1.5 rounded-full text-[11px] tracking-[0.12em] uppercase font-mono" style={{ color: 'rgba(var(--fg),0.45)', border: '1px solid rgba(var(--fg),0.12)' }}>{t('common.gotIt')}</button>
               </div>
             )}
           </div>
 
-          <button onClick={dismiss} className="shrink-0 -mr-1 -mt-1 p-1 transition-opacity hover:opacity-70" aria-label="Dismiss">
+          <button onClick={dismiss} className="shrink-0 -mr-1 -mt-1 p-1 transition-opacity hover:opacity-70" aria-label={t('common.dismiss')}>
             <X size={15} className="text-white/40" />
           </button>
         </div>
@@ -1866,7 +1802,7 @@ function PWAInstallBanner({ accentRGB }) {
 
 function SaveConfirmation({ release, accentRGB }) {
   const [leaving, setLeaving] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setLeaving(true), 1600); return () => clearTimeout(t); }, []);
+  useEffect(() => { const tk = setTimeout(() => setLeaving(true), 1600); return () => clearTimeout(tk); }, []);
 
   return (
     <div style={{
@@ -1891,7 +1827,7 @@ function SaveConfirmation({ release, accentRGB }) {
           <Check size={14} weight="bold" />
         </div>
         <div style={{ overflow: 'hidden', minWidth: 0 }}>
-          <div style={{ fontSize: 11, fontFamily: 'monospace', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'rgba(var(--fg),0.35)', marginBottom: 1.5 }}>Added to collection</div>
+          <div style={{ fontSize: 11, fontFamily: 'monospace', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'rgba(var(--fg),0.35)', marginBottom: 1.5 }}>{t('save.added')}</div>
           <div style={{ fontSize: 14, color: 'rgba(var(--fg),0.85)', fontStyle: 'italic', overflow: 'hidden', textOverflow: 'ellipsis' }}>{release.artist} — {release.title}</div>
         </div>
         <VinylRecord size={15} weight="fill" style={{ color: `rgba(${accentRGB},0.65)`, flexShrink: 0, marginLeft: 2 }} />
@@ -2021,7 +1957,7 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
       if (record.label) labelCounts[record.label] = (labelCounts[record.label] || 0) + 1;
       if (record.artist) artistCounts[record.artist] = (artistCounts[record.artist] || 0) + 1;
       for (const g of (record.genres || [])) genreCounts[g] = (genreCounts[g] || 0) + 1;
-      for (const t of (record.tags || [])) genreCounts[t] = (genreCounts[t] || 0) + 1;
+      for (const tk of (record.tags || [])) genreCounts[tk] = (genreCounts[tk] || 0) + 1;
     }
     const topLabels  = Object.entries(labelCounts).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([l]) => l);
     const topArtists = Object.entries(artistCounts).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([a]) => a);
@@ -2075,11 +2011,11 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
             it is sitting in the app's eyebrow position, not under the
             lozenge, and borrowing the lockup's typography outside the lockup
             is how a wordmark stops being a wordmark. */}
-        <div className="text-[13px] tracking-[0.35em] uppercase mb-5 text-white/30 font-mono">Your vinyl, sorted</div>
+        <div className="text-[13px] tracking-[0.35em] uppercase mb-5 text-white/30 font-mono">{t('home.tagline')}</div>
         <h1 className="text-[38px] md:text-[58px] leading-[0.92] mb-5 font-display tracking-tight text-left" style={{ animation: 'fadeUp 0.4s ease-out' }}>
           {greeting
             ? <>{greeting.split('.')[0]}{/[?!]$/.test(greeting.split('.')[0]) ? '' : '.'}<br /><span className="text-white/35">{greeting.split('.').slice(1).join('.').trim()}</span></>
-            : <>Stack your wax<br /><span className="text-white/35">the easy way.</span></>
+            : <>{t('home.headA')}<br /><span className="text-white/35">{t('home.headB')}</span></>
           }
         </h1>
         {/* Explains the app to someone who has not used it yet. Once they have
@@ -2087,7 +2023,7 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
             itself rather than taking up the top of the screen forever. */}
         {collection.length === 0 && (
           <p className="text-white/45 text-sm max-w-lg leading-relaxed">
-            Photograph a sleeve. Get the pressing confirmed, the tracklist loaded, BPM data attached, and the record filed exactly where you want it.
+            {t('home.intro')}
           </p>
         )}
       </div>
@@ -2107,18 +2043,18 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
             all three at equal weight made the user choose where there was
             nothing to choose. */}
         <AddCard isLight={isLight} accentRGB={accentRGB} glow variant="hero" index={0} type="button"
-          icon={Camera} title="Scan a record" subtitle="Label, barcode or sleeve"
-          onClick={() => setShowCamera(true)} aria-label="Scan a record with the camera"
+          icon={Camera} title={t('home.scanTitle')} subtitle={t('home.scanSub')}
+          onClick={() => setShowCamera(true)} aria-label={t('home.scanAria')}
           footer={stats.count > 0 ? (
             <>
               <span className="text-[9px] sm:text-[10px] tracking-[0.1em] sm:tracking-[0.15em] uppercase font-mono truncate"
                 style={{ color: 'rgba(var(--fg),0.45)' }}>
-                {stats.count.toLocaleString()} in the crate
+                {t('home.inCrate', { count: stats.count })}
               </span>
               {stats.lastAdded && (
                 <span className="text-[9px] sm:text-[10px] tracking-[0.1em] sm:tracking-[0.15em] uppercase font-mono shrink-0"
                   style={{ color: 'rgba(var(--fg),0.45)' }}>
-                  Last added {stats.lastAdded}
+                  {t('home.lastAdded', { when: stats.lastAdded })}
                 </span>
               )}
             </>
@@ -2132,7 +2068,7 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
         {/* Batch queue card. A label rather than a button: the whole panel
             delegates to the file input inside it, from any child. */}
         <AddCard isLight={isLight} accentRGB={accentRGB} tone="ghost" as="label" index={1} className="block cursor-pointer"
-          icon={GridNine} title="Photos" hint="50 max">
+          icon={GridNine} title={t('home.photos')} hint={t('home.photosHint')}>
           <input type="file" accept="image/*" multiple className="hidden"
             onChange={(e) => { if (e.target.files?.length) onBatch(e.target.files); }} />
         </AddCard>
@@ -2146,14 +2082,14 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
             answer than one of them naming its tier, and the hint is already
             the slot that says what a route costs you. */}
         <AddCard isLight={isLight} accentRGB={accentRGB} tone="ghost" index={2} type="button"
-          icon={Export} title="A file" hint={canImport ? "CSV &middot; TXT" : "SELECTOR"}
+          icon={Export} title={t('home.file')} hint={canImport ? "CSV · TXT" : "SELECTOR"}
           onClick={() => { if (!canImport) { onUpsell?.(); return; } importFileRef.current?.click(); }}
-          aria-label={canImport ? "Import a CSV or text file" : "Importing a file needs Selector"} />
+          aria-label={canImport ? t('home.fileAria') : t('home.fileLocked')} />
 
         {onManual && (
           <AddCard isLight={isLight} accentRGB={accentRGB} tone="ghost" index={3} type="button"
-            icon={MagnifyingGlass} title="Search" hint="Artist"
-            onClick={onManual} aria-label="Search for a record by artist and title" />
+            icon={MagnifyingGlass} title={t('home.search')} hint={t('home.searchHint')}
+            onClick={onManual} aria-label={t('home.searchAria')} />
         )}
         </div>{/* end three-up */}
       </div>{/* end relative wrapper */}
@@ -2170,9 +2106,9 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
             style={{ background: 'rgba(var(--bg),0.97)', border: '1px solid rgba(var(--fg),0.10)', boxShadow: '0 32px 64px rgba(0,0,0,0.5)', maxHeight: '92vh', overflowY: 'auto' }}
             onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
-              <h2 style={{ fontSize: 18, fontWeight: 600, color: 'rgba(var(--fg),0.9)' }}>Import</h2>
+              <h2 style={{ fontSize: 18, fontWeight: 600, color: 'rgba(var(--fg),0.9)' }}>{t('import.title')}</h2>
               {!fileImporting && (
-                <button onClick={resetFileImport} aria-label="Close import"
+                <button onClick={resetFileImport} aria-label={t('import.close')}
                   style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: 'rgba(var(--fg),0.45)', display: 'flex' }}>
                   <X size={16} />
                 </button>
@@ -2199,12 +2135,12 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
                   <div style={{ height: '100%', borderRadius: 3, background: 'rgba(var(--fg),0.35)', width: fileProgress.total > 0 ? `${Math.min((fileProgress.done / fileProgress.total) * 100, 100)}%` : '0%', transition: 'width 0.3s' }} />
                 </div>
                 <p style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.5)', marginBottom: 8 }}>
-                  {fileProgress.done} / {fileProgress.total} · {fileProgress.matched} matched
+                  {fileProgress.done} / {fileProgress.total} · {t('import.matched', { count: fileProgress.matched })}
                 </p>
                 <ImportStatusList items={fileItems} listRef={importListRef} />
                 <button onClick={stopImport}
                   style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.4)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
-                  Stop here
+                  {t('import.stop')}
                 </button>
               </>
             )}
@@ -2216,18 +2152,18 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
                 <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
                   <button onClick={resetFileImport}
                     style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 9, fontSize: 15, fontWeight: 600, color: 'var(--bg-hex)', background: 'rgba(var(--fg),0.9)', border: 'none', cursor: 'pointer' }}>
-                    Done
+                    {t('common.done')}
                   </button>
                   {unmatchedCount > 0 && (
                     <button onClick={retryUnmatched}
                       style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 9, fontSize: 15, fontWeight: 600, color: 'rgba(var(--fg),0.75)', background: 'transparent', border: '1px solid rgba(var(--fg),0.2)', cursor: 'pointer' }}>
-                      Match unmatched ({unmatchedCount})
+                      {t('import.matchUnmatched', { count: unmatchedCount })}
                     </button>
                   )}
                   {duplicateCount > 0 && (
                     <button onClick={removeDuplicateDrafts}
                       style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 9, fontSize: 15, fontWeight: 600, color: confirmDedupe ? '#fca5a5' : 'rgba(var(--fg),0.75)', background: 'transparent', border: `1px solid ${confirmDedupe ? 'rgba(252,165,165,0.5)' : 'rgba(var(--fg),0.2)'}`, cursor: 'pointer' }}>
-                      {confirmDedupe ? `Delete ${duplicateCount}? Tap again` : `Remove duplicates (${duplicateCount})`}
+                      {confirmDedupe ? t('import.dedupeConfirm', { count: duplicateCount }) : t('import.dedupe', { count: duplicateCount })}
                     </button>
                   )}
                 </div>
@@ -2241,7 +2177,7 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
       {recs.length > 0 && (
         <div className="mt-14 w-full" style={{ animation: 'fadeUp 0.5s ease-out 0.15s both' }}>
           <div className="mb-4">
-            <div className="text-[13px] tracking-[0.35em] uppercase font-mono whitespace-nowrap" style={{ color: `rgba(var(--fg),${isLight ? 0.55 : 0.3})` }}>Picked for you</div>
+            <div className="text-[13px] tracking-[0.35em] uppercase font-mono whitespace-nowrap" style={{ color: `rgba(var(--fg),${isLight ? 0.55 : 0.3})` }}>{t('home.picked')}</div>
             {recsSource.length > 0 && (
               <div className="text-[11px] font-mono mt-1 truncate" style={{ color: `rgba(var(--fg),${isLight ? 0.52 : 0.2})`, letterSpacing: '0.10em' }}>
                 {recsSource.slice(0, 2).join(' / ')}{recsSource.length > 2 ? ` +${recsSource.length - 2}` : ''}
@@ -2261,7 +2197,7 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
                   }
                 </div>
                 {/* Text -- matches RecordCard exactly */}
-                <div className="text-[14px] leading-snug font-display truncate" style={{ color: 'rgba(var(--fg),0.85)' }}>{rec.artist || 'Various'}</div>
+                <div className="text-[14px] leading-snug font-display truncate" style={{ color: 'rgba(var(--fg),0.85)' }}>{rec.artist || t('common.various')}</div>
                 <div className="text-[13px] truncate font-mono" style={{ color: 'rgba(var(--fg),0.5)' }}>{rec.title}</div>
                 {rec.reason && (
                   <div style={{ fontSize: 10, fontStyle: 'italic', color: `rgba(${accentRGB},${isLight ? 0.85 : 0.7})`, lineHeight: 1.4, marginTop: 3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{rec.reason}</div>
@@ -2273,7 +2209,7 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
                       style={{ display: 'inline-block', padding: '5px 14px', borderRadius: 20, fontSize: 10, fontWeight: 700, fontFamily: 'monospace', background: isLight ? '#08080c' : '#C9FF00', color: isLight ? '#ffffff' : '#000', textDecoration: 'none', letterSpacing: '0.12em', textTransform: 'uppercase', transition: 'background 0.15s', whiteSpace: 'nowrap' }}
                       onMouseEnter={e => e.currentTarget.style.background = isLight ? '#1c1c22' : '#d8ff33'}
                       onMouseLeave={e => e.currentTarget.style.background = isLight ? '#08080c' : '#C9FF00'}>
-                      Buy now
+                      {t('home.buy')}
                     </a>
                   </div>
                 )}
@@ -2292,7 +2228,7 @@ function ProcessingView({ imageUrl, status, accentRGB, onCancel }) {
   return (
     <div className="pt-16 flex flex-col items-center">
       <div className="relative w-full max-w-[380px] aspect-square rounded-2xl overflow-hidden" style={{ boxShadow: `0 40px 80px -20px rgba(0,0,0,0.7), 0 0 0 1px rgba(var(--fg),0.07)` }}>
-        {imageUrl && <img src={imageUrl} alt="Scanning" className="w-full h-full object-cover" />}
+        {imageUrl && <img src={imageUrl} alt={t('scan.scanning')} className="w-full h-full object-cover" />}
         <div className="absolute left-0 right-0 h-[2px] pointer-events-none" style={{ background: `linear-gradient(90deg, transparent, rgba(${accentRGB},1), transparent)`, boxShadow: `0 0 24px rgba(${accentRGB},0.9)`, animation: "scanLine 2s ease-in-out infinite" }} />
         <div className="absolute inset-0 pointer-events-none" style={{ backgroundImage: `linear-gradient(rgba(var(--fg),0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(var(--fg),0.025) 1px, transparent 1px)`, backgroundSize: "28px 28px" }} />
         <div className="absolute inset-0 pointer-events-none" style={{ boxShadow: `inset 0 0 60px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(var(--fg),0.06)` }} />
@@ -2304,7 +2240,7 @@ function ProcessingView({ imageUrl, status, accentRGB, onCancel }) {
       {onCancel && (
         <button onClick={onCancel} className="mt-5 inline-flex items-center gap-1.5 px-5 py-2 rounded-full text-[14px] tracking-[0.12em] uppercase font-mono transition-all hover:opacity-80"
           style={{ border: "1px solid rgba(var(--fg),0.12)", color: "rgba(var(--fg),0.5)", background: "rgba(var(--fg),0.03)" }}>
-          <X size={12} />Cancel
+          <X size={12} />{t('common.cancel')}
         </button>
       )}
     </div>
@@ -2322,7 +2258,7 @@ function ProcessingView({ imageUrl, status, accentRGB, onCancel }) {
 // The upload goes to the same storage bucket as cached Discogs art, so it
 // syncs across devices. If storage is unreachable the resized data URL is used
 // instead: the photo is never lost to a failed upload, it just stays local.
-function AddCoverTile({ px = 48, userId, onAdd, label = "Add your own cover" }) {
+function AddCoverTile({ px = 48, userId, onAdd, label = t('cover.addOwn') }) {
   const inputRef = useRef(null);
   const [busy, setBusy] = useState(false);
 
@@ -2439,7 +2375,7 @@ function ResultView({ release, imageUrl, accentRGB, userId, pendingCrates, setPe
   const releaseTags = [
     ...(release.suggestedBoxes || []),
     ...(release.genres || []),
-  ].filter((t, i, arr) => arr.indexOf(t) === i);
+  ].filter((tk, i, arr) => arr.indexOf(tk) === i);
 
   // Suggest only the three most apt crates for this release, not every crate
   // the user owns. Smart-crate users rank against their fixed taxonomy;
@@ -2473,7 +2409,7 @@ function ResultView({ release, imageUrl, accentRGB, userId, pendingCrates, setPe
       {/* Top bar */}
       <div className="flex items-center gap-2 flex-wrap">
         <button onClick={onNewScan || onReset} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[14px] tracking-[0.12em] uppercase font-mono transition-all" style={{ border: "1px solid rgba(var(--fg),0.13)", color: "rgba(var(--fg),0.55)", background: "rgba(var(--fg),0.04)" }}>
-          <CaretLeft size={12} />New scan
+          <CaretLeft size={12} />{t('result.newScan')}
         </button>
         {/* The pressings Discogs offered a moment ago. Picking the wrong one
             is easy and used to mean searching again from scratch to get back
@@ -2481,7 +2417,7 @@ function ResultView({ release, imageUrl, accentRGB, userId, pendingCrates, setPe
         {onBackToResults && (
           <button onClick={onBackToResults} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[14px] tracking-[0.12em] uppercase font-mono transition-all"
             style={{ border: "1px solid rgba(var(--fg),0.13)", color: "rgba(var(--fg),0.55)", background: "rgba(var(--fg),0.04)" }}>
-            <CaretLeft size={12} />Back to results
+            <CaretLeft size={12} />{t('result.back')}
           </button>
         )}
         {onManual && (
@@ -2489,7 +2425,7 @@ function ResultView({ release, imageUrl, accentRGB, userId, pendingCrates, setPe
             style={release.identified
               ? { border: "1px solid rgba(var(--fg),0.10)", color: "rgba(var(--fg),0.40)", background: "rgba(var(--fg),0.03)" }
               : { border: `1px solid rgba(${accentRGB},0.35)`, color: `rgb(${accentRGB})`, background: `rgba(${accentRGB},0.12)` }}>
-            <MagnifyingGlass size={12} />{release.identified ? "Not right?" : "Search manually"}
+            <MagnifyingGlass size={12} />{release.identified ? t('result.notRight') : t('result.searchManually')}
           </button>
         )}
       </div>
@@ -2557,21 +2493,21 @@ function ResultView({ release, imageUrl, accentRGB, userId, pendingCrates, setPe
             {release.title}
           </h2>
           <div className="flex flex-wrap gap-2 mb-5">
-            {release.label && <Pill label="Label" value={release.label} />}
-            {release.catalogNumber && <Pill label="Cat #" value={release.catalogNumber} mono />}
+            {release.label && <Pill label={t('rec.label')} value={release.label} />}
+            {release.catalogNumber && <Pill label={t('rec.cat')} value={release.catalogNumber} mono />}
           </div>
         </div>
       </div>
 
       {/* Tags — descriptive metadata, not organisational */}
       {releaseTags.length > 0 && (
-        <GlassSection title="Tags" subtitle="Genre and feel — for discovery" accentRGB={accentRGB} icon={<Sparkle size={13} weight="fill" style={{ color: `rgb(${accentRGB})` }} />}>
+        <GlassSection title={t('result.tags')} subtitle={t('result.tagsSub')} accentRGB={accentRGB} icon={<Sparkle size={13} weight="fill" style={{ color: `rgb(${accentRGB})` }} />}>
           <TagCloud tags={releaseTags} genres={release.genres || []} accentRGB={accentRGB} />
         </GlassSection>
       )}
 
       {/* Crate assignment */}
-      <GlassSection title="File into crates" subtitle="Where does this record live?" accentRGB={accentRGB}>
+      <GlassSection title={t('result.file')} subtitle={t('result.fileSub')} accentRGB={accentRGB}>
         <div className="space-y-3">
           {/* Selected crates */}
           {pendingCrates.length > 0 && (
@@ -2587,7 +2523,7 @@ function ResultView({ release, imageUrl, accentRGB, userId, pendingCrates, setPe
           {/* Crate suggestions: only the three most apt for this release */}
           {suggestedCrates.length > 0 && (
             <div>
-              <div className="text-[11px] tracking-[0.25em] uppercase font-mono mb-1.5" style={{ color: 'rgba(var(--fg),0.28)' }}>{usingSmartCrates ? 'Your crates' : 'Suggested'}</div>
+              <div className="text-[11px] tracking-[0.25em] uppercase font-mono mb-1.5" style={{ color: 'rgba(var(--fg),0.28)' }}>{usingSmartCrates ? t('result.yourCrates') : t('result.suggested')}</div>
               <div className="flex flex-wrap gap-1.5">
                 {suggestedCrates.map((name) => (
                   <button key={name} onClick={() => toggleCrate(name)} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[13px] font-mono transition-all hover:border-white/20 hover:text-white/55" style={{ background: "transparent", border: "1px solid rgba(var(--fg),0.10)", color: "rgba(var(--fg),0.38)" }}>
@@ -2599,14 +2535,14 @@ function ResultView({ release, imageUrl, accentRGB, userId, pendingCrates, setPe
           )}
 
           <div className="flex items-center gap-2">
-            <input value={crateInput} onChange={(e) => setCrateInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addCustomCrate()} placeholder="Create a custom crate..." className="flex-1 rounded-full px-4 py-2 text-[15px] font-mono text-white/60 placeholder-white/20 outline-none" style={{ background: "rgba(var(--fg),0.04)", border: "1px solid rgba(var(--fg),0.09)" }} />
-            <button onClick={addCustomCrate} className="px-4 py-2 rounded-full text-[14px] font-mono transition-all hover:text-white/70" style={{ border: "1px solid rgba(var(--fg),0.10)", color: "rgba(var(--fg),0.40)", background: "transparent" }}>Add</button>
+            <input value={crateInput} onChange={(e) => setCrateInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addCustomCrate()} placeholder={t('result.customCrate')} className="flex-1 rounded-full px-4 py-2 text-[15px] font-mono text-white/60 placeholder-white/20 outline-none" style={{ background: "rgba(var(--fg),0.04)", border: "1px solid rgba(var(--fg),0.09)" }} />
+            <button onClick={addCustomCrate} className="px-4 py-2 rounded-full text-[14px] font-mono transition-all hover:text-white/70" style={{ border: "1px solid rgba(var(--fg),0.10)", color: "rgba(var(--fg),0.40)", background: "transparent" }}>{t('common.add')}</button>
           </div>
 
           {/* Grade before saving */}
           {!saved && (
             <div className="flex items-center gap-4 py-1">
-              <span style={{ fontSize: 14, fontFamily: 'monospace', letterSpacing: '0.22em', textTransform: 'uppercase', color: 'rgba(var(--fg),0.25)' }}>Grade</span>
+              <span style={{ fontSize: 14, fontFamily: 'monospace', letterSpacing: '0.22em', textTransform: 'uppercase', color: 'rgba(var(--fg),0.25)' }}>{t('result.grade')}</span>
               <ConditionSelect icon={<Mountains size={16} />} value={pendingMedia} onChange={setPendingMedia} />
               <ConditionSelect icon={<ImageSquare size={16} />} value={pendingSleeve} onChange={setPendingSleeve} />
             </div>
@@ -2618,15 +2554,15 @@ function ResultView({ release, imageUrl, accentRGB, userId, pendingCrates, setPe
               ? { background: "rgba(100,210,120,0.18)", border: "1px solid rgba(100,210,120,0.50)", color: "rgb(140,230,160)", boxShadow: "0 0 24px -8px rgba(100,210,120,0.4)" }
               : undefined}>
             {saved
-              ? <span className="flex items-center justify-center gap-2"><Check size={14} weight="bold" />Saved to collection</span>
-              : "Save to collection"}
+              ? <span className="flex items-center justify-center gap-2"><Check size={14} weight="bold" />{t('result.saved')}</span>
+              : t('result.save')}
           </button>
         </div>
       </GlassSection>
 
       {/* Tracklist */}
       {release.tracklist && release.tracklist.length > 0 && (
-        <GlassSection title="Tracklist" subtitle={`${release.tracklist.length} tracks`} accentRGB={accentRGB}>
+        <GlassSection title={t('rec.tracklist')} subtitle={t('rec.tracksN', { count: release.tracklist.length })} accentRGB={accentRGB}>
           <div className="space-y-0.5">
             {release.tracklist.map((track, i) => (
               <TrackRow key={i} track={track} index={i} accentRGB={accentRGB} playingPreview={playingPreview} onPlay={playPreview} bpmLoading={bpmDetecting.has(i)} onHotToggle={onHotToggle} />
@@ -2835,7 +2771,7 @@ function CollectionView({ collection, syncedIds, accentRGB, accessToken, userId,
       || r.title.toLowerCase().includes(q)
       || (r.label || "").toLowerCase().includes(q)
       || (r.catalogNumber || "").toLowerCase().includes(q)
-      || (r.tags || []).some((t) => t.toLowerCase().includes(q));
+      || (r.tags || []).some((tk) => tk.toLowerCase().includes(q));
     const matchCrate = !filterCrate || (r.crates || []).includes(filterCrate);
     // A genre or decade opened from the stats page, treated like a crate.
     return matchSearch && matchCrate && matchesFocus(r, focus);
@@ -2879,8 +2815,8 @@ function CollectionView({ collection, syncedIds, accentRGB, accessToken, userId,
         <div className="w-16 h-16 rounded-2xl flex items-center justify-center mb-6" style={glassSubtle()}>
           <VinylRecord size={28} weight="thin" className="opacity-25" />
         </div>
-        <h2 className="text-2xl mb-2 font-display"><span className="italic">Collection</span> is empty</h2>
-        <p className="text-white/35 text-sm leading-relaxed">Scan your first record to start building your archive.</p>
+        <h2 className="text-2xl mb-2 font-display">{t('coll.emptyA')} <span className="italic">{t('coll.emptyB')}</span>{t('coll.emptyC')}</h2>
+        <p className="text-white/35 text-sm leading-relaxed">{t('coll.emptyBody')}</p>
       </div>
     );
   }
@@ -2890,7 +2826,7 @@ function CollectionView({ collection, syncedIds, accentRGB, accessToken, userId,
       {/* Mode toggle: Stacks vs Explore */}
       <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
         <div className="flex items-center rounded-full p-0.5" style={{ background: "rgba(var(--fg),0.04)", border: "1px solid rgba(var(--fg),0.08)" }}>
-          {[{ id: "stacks", label: "Collection" }, { id: "crates", label: "Crates" }, { id: "stats", label: "Stats" }].map(({ id, label }) => (
+          {[{ id: "stacks", label: t('nav.collection') }, { id: "crates", label: t('coll.crates') }, { id: "stats", label: t('coll.stats') }].map(({ id, label }) => (
             <button key={id} onClick={() => setCollectionMode(id)} className="px-4 py-1.5 rounded-full text-[11px] tracking-[0.12em] uppercase font-mono transition-all"
               style={collectionMode === id
                 ? { background: "rgba(var(--fg),0.10)", color: "rgba(var(--fg),0.85)", boxShadow: "0 1px 0 rgba(var(--fg),0.08)" }
@@ -2902,20 +2838,20 @@ function CollectionView({ collection, syncedIds, accentRGB, accessToken, userId,
 
         <div className="flex items-center gap-3">
           <span className="text-[11px] tracking-[0.15em] uppercase font-mono" style={{ color: 'rgba(var(--fg),0.28)' }}>
-            {collectionMode === 'stacks' ? filtered.length : collection.length}{(collectionMode === 'stacks' ? filtered.length : collection.length) !== 1 ? ' recs' : ' rec'}
+            {t('coll.recs', { count: collectionMode === 'stacks' ? filtered.length : collection.length })}
           </span>
           {collectionMode === 'stacks' && labelSelectMode && (
             <>
-              <span className="text-[14px] font-mono text-white/40">{selectedForLabels.size} selected</span>
+              <span className="text-[14px] font-mono text-white/40">{t('coll.selected', { count: selectedForLabels.size })}</span>
               <button
                 onClick={() => onShowBatchLabelModal(true)}
                 disabled={selectedForLabels.size === 0}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[14px] font-mono transition-all"
                 style={{ border: `1px solid rgba(${accentRGB},${selectedForLabels.size > 0 ? '0.4' : '0.12'})`, color: selectedForLabels.size > 0 ? `rgb(${accentRGB})` : 'rgba(var(--fg),0.2)', background: selectedForLabels.size > 0 ? `rgba(${accentRGB},0.12)` : 'transparent', cursor: selectedForLabels.size === 0 ? 'not-allowed' : 'pointer' }}>
-                <Printer size={12} />Preview Labels
+                <Printer size={12} />{t('coll.previewLabels')}
               </button>
               <button onClick={onExitLabelMode} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[14px] font-mono transition-all" style={{ border: "1px solid rgba(var(--fg),0.08)", color: "rgba(var(--fg),0.38)", background: "transparent" }}>
-                Cancel
+                {t('common.cancel')}
               </button>
             </>
           )}
@@ -2965,14 +2901,14 @@ function CollectionView({ collection, syncedIds, accentRGB, accessToken, userId,
                 className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-[11px] tracking-[0.12em] uppercase font-mono transition-all"
                 style={{ background: sortBy !== 'added' ? 'rgba(var(--fg),0.07)' : 'rgba(var(--fg),0.025)', border: '1px solid rgba(var(--fg),0.08)', color: sortBy !== 'added' ? 'rgba(var(--fg),0.75)' : 'rgba(var(--fg),0.50)' }}>
                 <ArrowsDownUp size={13} className="opacity-70" />
-                <span>{sortBy === 'added' ? 'Sort' : { artist: 'Artist', title: 'Title', label: 'Label' }[sortBy]}</span>
+                <span>{sortBy === 'added' ? t('sort.sort') : { artist: t('sort.artist'), title: t('sort.title'), label: t('rec.label') }[sortBy]}</span>
                 <CaretDown size={11} className="opacity-50" style={{ transform: sortMenuOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.18s' }} />
               </button>
               {sortMenuOpen && (
                 <>
                   <div className="fixed inset-0 z-20" onClick={() => setSortMenuOpen(false)} />
                   <div className="absolute left-0 mt-1.5 z-30 rounded-2xl overflow-hidden py-1.5" style={{ minWidth: 190, background: 'rgba(var(--bg),0.97)', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)', border: '1px solid rgba(var(--fg),0.12)', boxShadow: '0 24px 60px -12px rgba(0,0,0,0.4)' }}>
-                    {[['added', 'Recently added'], ['artist', 'Artist A–Z'], ['title', 'Title A–Z'], ['label', 'Label A–Z']].map(([key, label]) => (
+                    {[['added', t('sort.added')], ['artist', t('sort.artistAZ')], ['title', t('sort.titleAZ')], ['label', t('sort.labelAZ')]].map(([key, label]) => (
                       <button key={key} onClick={() => { setSortBy(key); setSortMenuOpen(false); }}
                         className="w-full flex items-center gap-2.5 px-3.5 py-2 text-left transition-all"
                         style={{ background: sortBy === key ? 'rgba(var(--fg),0.07)' : 'transparent' }}
@@ -2999,7 +2935,7 @@ function CollectionView({ collection, syncedIds, accentRGB, accessToken, userId,
                   {focusLabel(focus)}
                   <span style={{ minWidth: 14, height: 14, borderRadius: '50%', background: 'rgba(0,0,0,0.22)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, lineHeight: 1 }}>{filtered.length}</span>
                 </span>
-                <button onClick={() => setFocus(null)} title="Show the whole collection"
+                <button onClick={() => setFocus(null)} title={t('coll.showAll')}
                   className="flex items-center justify-center w-6 h-6 rounded-full transition-all"
                   style={{ background: 'rgba(var(--fg),0.05)', border: '1px solid rgba(var(--fg),0.10)', color: 'rgba(var(--fg),0.40)' }}
                   onMouseEnter={e => e.currentTarget.style.color = 'rgba(var(--fg),0.80)'}
@@ -3034,7 +2970,7 @@ function CollectionView({ collection, syncedIds, accentRGB, accessToken, userId,
                   className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-[11px] tracking-[0.12em] uppercase font-mono transition-all"
                   style={{ background: 'rgba(var(--fg),0.025)', border: '1px solid rgba(var(--fg),0.08)', color: 'rgba(var(--fg),0.50)' }}>
                   <Stack size={13} className="opacity-60" />
-                  <span>Filter by crate</span>
+                  <span>{t('coll.filterCrate')}</span>
                   <CaretDown size={11} className="opacity-50" style={{ transform: crateMenuOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.18s' }} />
                 </button>
               )}
@@ -3066,7 +3002,7 @@ function CollectionView({ collection, syncedIds, accentRGB, accessToken, userId,
 
           </div>{/* end sort+filter row */}
 
-          {sortedFiltered.length === 0 && <div className="text-center py-16 text-white/40 text-sm font-mono">No records match.</div>}
+          {sortedFiltered.length === 0 && <div className="text-center py-16 text-white/40 text-sm font-mono">{t('coll.noMatch')}</div>}
 
           {viewMode === "carousel" && sortedFiltered.length > 0 && (
             <VinylCarousel records={sortedFiltered} index={carouselIdx} onIndexChange={setCarouselIdx} onPrev={goPrev} onNext={goNext} onSelect={(r) => setDetailRecordId(r.id)} onRemove={onRemove} accentRGB={accentRGB} crateColors={crateColors} selectMode={labelSelectMode} selectedIds={selectedForLabels} onToggleSelect={onToggleLabelSelect} onUpdate={onUpdate} allCrates={allCrates} smartCrateNames={smartCrateNames} crateCounts={crateCounts} />
@@ -3115,12 +3051,12 @@ function CollectionView({ collection, syncedIds, accentRGB, accessToken, userId,
 // a CSV export at the top. Search/crate filters from the toolbar above apply
 // (records arrive pre-filtered); header sorting overrides the incoming order.
 const LIST_COLS = [
-  { key: 'artist', label: 'Artist' },
-  { key: 'title', label: 'Release' },
-  { key: 'catalogNumber', label: 'Cat No.' },
-  { key: 'country', label: 'Country' },
-  { key: 'year', label: 'Year' },
-  { key: 'label', label: 'Label' },
+  { key: 'artist', label: 'sort.artist' },
+  { key: 'title', label: 'list.release' },
+  { key: 'catalogNumber', label: 'list.catNo' },
+  { key: 'country', label: 'list.country' },
+  { key: 'year', label: 'list.year' },
+  { key: 'label', label: 'rec.label' },
 ];
 
 function RecordListView({ records, onSelect, onDownloadCSV, accentRGB }) {
@@ -3154,7 +3090,7 @@ function RecordListView({ records, onSelect, onDownloadCSV, accentRGB }) {
         <button onClick={onDownloadCSV}
           className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-[11px] tracking-[0.12em] uppercase font-mono transition-all hover:opacity-80"
           style={{ background: 'rgba(var(--fg),0.05)', border: '1px solid rgba(var(--fg),0.1)', color: 'rgba(var(--fg),0.65)' }}>
-          <DownloadSimple size={13} />Export CSV
+          <DownloadSimple size={13} />{t('list.export')}
         </button>
       </div>
       <div className="rounded-2xl" style={{ border: '1px solid rgba(var(--fg),0.08)', overflowX: 'auto' }}>
@@ -3167,7 +3103,7 @@ function RecordListView({ records, onSelect, onDownloadCSV, accentRGB }) {
                   <button onClick={() => toggleSort(key)}
                     className="inline-flex items-center gap-1.5 text-[10px] tracking-[0.16em] uppercase font-mono transition-all hover:opacity-80"
                     style={{ color: sort.key === key ? `rgb(${accentRGB})` : 'rgba(var(--fg),0.45)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
-                    {label}
+                    {t(label)}
                     <CaretDown size={10} weight="bold"
                       style={{ opacity: sort.key === key ? 1 : 0.25, transform: sort.key === key && sort.dir === -1 ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />
                   </button>
@@ -3256,7 +3192,7 @@ function ImmersiveFlow({ records, index, onIndexChange, onSelect }) {
       {current && (
         <div className="shrink-0 text-center pb-3 pt-1 px-6" style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
           <div className="text-[15px] leading-tight truncate"><span className="italic font-display">{current.artist}</span><span className="text-white/45"> · {current.title}</span></div>
-          <div className="text-[10px] tracking-[0.22em] uppercase text-white/30 font-mono mt-1">{index + 1} of {records.length}</div>
+          <div className="text-[10px] tracking-[0.22em] uppercase text-white/30 font-mono mt-1">{t('carousel.nOf', { n: index + 1, total: records.length })}</div>
         </div>
       )}
     </div>,
@@ -3324,7 +3260,7 @@ function VinylCarousel({ records, index, onIndexChange, onPrev, onNext, onSelect
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[13px] font-mono transition-all"
               style={{ border: `1px solid ${showCratePicker ? 'rgba(var(--fg),0.22)' : 'rgba(var(--fg),0.1)'}`, color: showCratePicker ? 'rgba(var(--fg),0.65)' : 'rgba(var(--fg),0.3)', background: showCratePicker ? 'rgba(var(--fg),0.07)' : 'transparent' }}>
               {showCratePicker ? <X size={9} /> : <Plus size={9} />}
-              {showCratePicker ? 'Done' : 'Crates'}
+              {showCratePicker ? t('common.done') : t('coll.crates')}
             </button>
           )}
         </div>
@@ -3391,14 +3327,14 @@ function VinylCarousel({ records, index, onIndexChange, onPrev, onNext, onSelect
               )}
               {/* Custom input */}
               <div className="flex gap-2">
-                <input value={cratePickerInput} onChange={e => setCratePickerInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && addCustom()} placeholder="Create a custom crate..." className="flex-1 rounded-full px-3 py-1.5 text-[14px] font-mono text-white/60 placeholder-white/20 outline-none" style={{ background: 'rgba(var(--fg),0.04)', border: '1px solid rgba(var(--fg),0.09)' }} />
-                <button onClick={addCustom} className="px-3 py-1.5 rounded-full text-[13px] font-mono transition-all hover:text-white/70" style={{ border: '1px solid rgba(var(--fg),0.10)', color: 'rgba(var(--fg),0.40)', background: 'transparent' }}>Add</button>
+                <input value={cratePickerInput} onChange={e => setCratePickerInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && addCustom()} placeholder={t('result.customCrate')} className="flex-1 rounded-full px-3 py-1.5 text-[14px] font-mono text-white/60 placeholder-white/20 outline-none" style={{ background: 'rgba(var(--fg),0.04)', border: '1px solid rgba(var(--fg),0.09)' }} />
+                <button onClick={addCustom} className="px-3 py-1.5 rounded-full text-[13px] font-mono transition-all hover:text-white/70" style={{ border: '1px solid rgba(var(--fg),0.10)', color: 'rgba(var(--fg),0.40)', background: 'transparent' }}>{t('common.add')}</button>
               </div>
             </div>
           );
         })()}
 
-        <div className="text-[13px] tracking-[0.18em] uppercase text-white/20 font-mono">{index + 1} of {records.length}</div>
+        <div className="text-[13px] tracking-[0.18em] uppercase text-white/20 font-mono">{t('carousel.nOf', { n: index + 1, total: records.length })}</div>
         </div>
       </div>
 
@@ -3413,14 +3349,14 @@ function VinylCarousel({ records, index, onIndexChange, onPrev, onNext, onSelect
               color: selectedIds.has(current.id) ? `rgb(${accentRGB})` : 'rgba(var(--fg),0.45)',
             }}>
             <Check size={11} weight="bold" />
-            {selectedIds.has(current.id) ? 'Selected for batch' : 'Add to batch'}
+            {selectedIds.has(current.id) ? t('carousel.selected') : t('carousel.addBatch')}
           </button>
         </div>
       )}
 
       {/* Controls */}
       <div className="flex items-center justify-center gap-4 mt-5">
-        <button onClick={onPrev} disabled={index === 0} aria-label="Previous record" className="w-9 h-9 rounded-full flex items-center justify-center transition-all disabled:opacity-15" style={{ border: "1px solid rgba(var(--fg),0.10)", background: "rgba(var(--fg),0.03)" }}>
+        <button onClick={onPrev} disabled={index === 0} aria-label={t('carousel.prev')} className="w-9 h-9 rounded-full flex items-center justify-center transition-all disabled:opacity-15" style={{ border: "1px solid rgba(var(--fg),0.10)", background: "rgba(var(--fg),0.03)" }}>
           <CaretLeft size={14} />
         </button>
         {/* Progress dots — click to seek. Capped so the track never overruns the arrows. */}
@@ -3455,7 +3391,7 @@ function VinylCarousel({ records, index, onIndexChange, onPrev, onNext, onSelect
             </div>
           );
         })()}
-        <button onClick={onNext} disabled={index === records.length - 1} aria-label="Next record" className="w-9 h-9 rounded-full flex items-center justify-center transition-all disabled:opacity-15" style={{ border: "1px solid rgba(var(--fg),0.10)", background: "rgba(var(--fg),0.03)" }}>
+        <button onClick={onNext} disabled={index === records.length - 1} aria-label={t('carousel.next')} className="w-9 h-9 rounded-full flex items-center justify-center transition-all disabled:opacity-15" style={{ border: "1px solid rgba(var(--fg),0.10)", background: "rgba(var(--fg),0.03)" }}>
           <CaretRight size={14} />
         </button>
       </div>
@@ -3483,7 +3419,7 @@ function RecordCard({ record, onSelect, onRemove, accentRGB, selectMode = false,
         )}
         {!selectMode && (
           <div className="absolute inset-0 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity" style={{ background: "rgba(0,0,0,0.35)" }}>
-            <button onClick={(e) => { e.stopPropagation(); if (window.confirm('Remove this record from your collection?')) onRemove(); }} className="absolute top-2 right-2 w-6 h-6 rounded-full bg-red-500/75 flex items-center justify-center">
+            <button onClick={(e) => { e.stopPropagation(); if (window.confirm(t('rec.removeConfirm'))) onRemove(); }} className="absolute top-2 right-2 w-6 h-6 rounded-full bg-red-500/75 flex items-center justify-center">
               <X size={10} weight="bold" className="text-white" />
             </button>
           </div>
@@ -3495,7 +3431,7 @@ function RecordCard({ record, onSelect, onRemove, accentRGB, selectMode = false,
           </div>
         )}
         {localOnly && !selectMode && (
-          <div title="Saved locally, not yet synced to database"
+          <div title={t('rec.localOnly')}
             className="absolute top-2 right-2 w-4 h-4 rounded-full flex items-center justify-center group-hover:opacity-0 transition-opacity"
             style={{ background: 'rgba(251,146,60,0.92)', fontSize: 14, fontWeight: 800, color: '#fff', fontFamily: 'monospace', lineHeight: 1 }}>
             !
@@ -3523,7 +3459,7 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
   const [bpmDetecting, setBpmDetecting] = useState(new Set());
   const [localBpms, setLocalBpms] = useState({});
   const [localHots, setLocalHots] = useState(() =>
-    Object.fromEntries((record.tracklist || []).map((t, i) => [i, t.hot || false]))
+    Object.fromEntries((record.tracklist || []).map((tk, i) => [i, tk.hot || false]))
   );
   const [localAccent, setLocalAccent] = useState(accentRGB);
   const [crateInput, setCrateInput] = useState('');
@@ -3627,7 +3563,7 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
         total--;
         if (total === 0 && Object.keys(pending).length > 0 && onUpdate) {
           onUpdate(record.id, {
-            tracklist: record.tracklist.map((t, j) => pending[j] != null ? { ...t, bpm: pending[j] } : t),
+            tracklist: record.tracklist.map((tk, j) => pending[j] != null ? { ...tk, bpm: pending[j] } : tk),
           });
         }
       });
@@ -3671,7 +3607,7 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
     setLocalHots(prev => ({ ...prev, [trackIdx]: newHot }));
     if (onUpdate) {
       onUpdate(record.id, {
-        tracklist: (record.tracklist || []).map((t, i) => i === trackIdx ? { ...t, hot: newHot } : t),
+        tracklist: (record.tracklist || []).map((tk, i) => i === trackIdx ? { ...tk, hot: newHot } : tk),
       });
     }
   };
@@ -3722,7 +3658,7 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
       }
       if (!res.ok) throw new Error(`API ${res.status}`);
       const data = await res.json();
-      if (!data.release) throw new Error(data.error || 'No release data returned');
+      if (!data.release) throw new Error(data.error || t('err.noRelease'));
       if (onUpdate) {
         const r = data.release;
         // Snapshot every field the replacement overwrites, so the success
@@ -3784,8 +3720,8 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
       // Keep the panel and results open so the user can retry.
       console.error('[reidentify]', err);
       setReidentifyError(err.name === 'TimeoutError'
-        ? 'Timed out pulling release data. Try again.'
-        : 'Failed to load release details. Try again.');
+        ? t('err.releaseTimeout')
+        : t('err.releaseDetails'));
     }
     setReidentifyPicking(null);
   };
@@ -3808,7 +3744,7 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
             target, which is what makes it easy to hit on mobile; the circle is
             the affordance, not the hit area. Acid on dark, ink on light, both
             hard-coded rather than themed so the control keeps one identity. */}
-        <button onClick={onClose} className="w-full flex flex-col items-center gap-1.5 pt-3 pb-3 transition-opacity hover:opacity-70 active:opacity-50" aria-label="Close">
+        <button onClick={onClose} className="w-full flex flex-col items-center gap-1.5 pt-3 pb-3 transition-opacity hover:opacity-70 active:opacity-50" aria-label={t('common.close')}>
           <span className="flex items-center justify-center rounded-full"
             style={{
               width: 28, height: 28,
@@ -3817,7 +3753,7 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
             }}>
             <X size={14} weight="bold" />
           </span>
-          <span className="text-[13px] tracking-[0.22em] uppercase font-mono" style={{ color: isLight ? '#08080c' : '#cafe04' }}>Close</span>
+          <span className="text-[13px] tracking-[0.22em] uppercase font-mono" style={{ color: isLight ? '#08080c' : '#cafe04' }}>{t('common.close')}</span>
         </button>
 
         <div className="px-6 md:px-8 pb-8">
@@ -3869,8 +3805,8 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
             <div className="text-xl leading-tight mb-0.5 font-display"><span className="italic">{record.artist}</span></div>
             <div className="text-base text-white/65 font-display mb-3">{record.title}</div>
             <div className="flex flex-wrap gap-1.5 mb-3">
-              {record.label && <Pill label="Label" value={record.label} />}
-              {record.catalogNumber && <Pill label="Cat #" value={record.catalogNumber} mono />}
+              {record.label && <Pill label={t('rec.label')} value={record.label} />}
+              {record.catalogNumber && <Pill label={t('rec.cat')} value={record.catalogNumber} mono />}
             </div>
             <div className="flex items-center gap-4 mb-3">
               <ConditionSelect icon={<Mountains size={16} />} value={record.mediaCondition || ''} onChange={v => onUpdate?.(record.id, { mediaCondition: v })} />
@@ -3878,7 +3814,7 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
               <VinylColorSelect value={record.vinylColor || 'black'} onChange={v => onUpdate?.(record.id, { vinylColor: v })} />
             </div>
             <div>
-              <div className="text-[11px] tracking-[0.2em] uppercase text-white/40 font-mono mb-1.5">Crates</div>
+              <div className="text-[11px] tracking-[0.2em] uppercase text-white/40 font-mono mb-1.5">{t('coll.crates')}</div>
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {recordCrates.map((c) => {
                   const col = crateColors[c] || null;
@@ -3901,13 +3837,13 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
                   );
                 })}
                 {recordCrates.length === 0 && !showCrateEditor && (
-                  <span className="text-[13px] font-mono text-white/25">Not in any crate yet.</span>
+                  <span className="text-[13px] font-mono text-white/25">{t('rec.noCrate')}</span>
                 )}
                 <button onClick={() => { setShowCrateEditor(p => !p); setCrateInput(''); }}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[13px] font-mono transition-all"
                   style={{ border: `1px solid ${showCrateEditor ? 'rgba(var(--fg),0.18)' : 'rgba(var(--fg),0.08)'}`, color: showCrateEditor ? 'rgba(var(--fg),0.55)' : 'rgba(var(--fg),0.28)', background: 'transparent' }}>
                   {showCrateEditor ? <X size={9} /> : <Plus size={9} />}
-                  {showCrateEditor ? 'Done' : 'Edit'}
+                  {showCrateEditor ? t('common.done') : t('common.edit')}
                 </button>
               </div>
               {showCrateEditor && (
@@ -3954,13 +3890,13 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
                   <div className="flex items-center gap-2">
                     <input value={crateInput} onChange={(e) => setCrateInput(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && addNewCrate()}
-                      placeholder="Create a custom crate..."
+                      placeholder={t('result.customCrate')}
                       className="flex-1 rounded-full px-3 py-1.5 text-[14px] font-mono text-white/65 placeholder-white/20 outline-none"
                       style={{ background: 'rgba(var(--fg),0.04)', border: '1px solid rgba(var(--fg),0.09)' }} />
                     <button onClick={addNewCrate}
                       className="px-3 py-1.5 rounded-full text-[13px] font-mono transition-all hover:text-white/70"
                       style={{ border: '1px solid rgba(var(--fg),0.10)', color: 'rgba(var(--fg),0.40)', background: 'transparent' }}>
-                      Add
+                      {t('common.add')}
                     </button>
                   </div>
                 </div>
@@ -3968,10 +3904,10 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
             </div>
             {record.tags && record.tags.length > 0 && (
               <div className="mt-2">
-                <div className="text-[11px] tracking-[0.2em] uppercase text-white/40 font-mono mb-1.5">Tags</div>
+                <div className="text-[11px] tracking-[0.2em] uppercase text-white/40 font-mono mb-1.5">{t('result.tags')}</div>
                 <div className="flex flex-wrap gap-1.5">
-                  {record.tags.map((t) => (
-                    <span key={t} className="inline-flex items-center gap-1 text-[13px] px-2.5 py-1 rounded-full font-mono" style={{ background: `rgba(${localAccent},${isLight ? 0.12 : 0.07})`, border: `1px solid rgba(${localAccent},${isLight ? 0.28 : 0.16})`, color: `rgba(${localAccent},${isLight ? 1 : 0.65})` }}>{t}</span>
+                  {record.tags.map((tk) => (
+                    <span key={tk} className="inline-flex items-center gap-1 text-[13px] px-2.5 py-1 rounded-full font-mono" style={{ background: `rgba(${localAccent},${isLight ? 0.12 : 0.07})`, border: `1px solid rgba(${localAccent},${isLight ? 0.28 : 0.16})`, color: `rgba(${localAccent},${isLight ? 1 : 0.65})` }}>{tk}</span>
                   ))}
                 </div>
               </div>
@@ -3982,7 +3918,7 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
         {enriching && (
           <div className="mb-3" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <div className="w-3 h-3 rounded-full border border-t-transparent animate-spin" style={{ borderColor: 'rgba(var(--fg),0.3)', borderTopColor: 'transparent' }} />
-            <span style={{ fontSize: 13, fontFamily: 'monospace', color: 'rgba(var(--fg),0.35)', letterSpacing: '0.15em', textTransform: 'uppercase' }}>Loading tracklist...</span>
+            <span style={{ fontSize: 13, fontFamily: 'monospace', color: 'rgba(var(--fg),0.35)', letterSpacing: '0.15em', textTransform: 'uppercase' }}>{t('rec.loadingTracks')}</span>
           </div>
         )}
 
@@ -3999,7 +3935,7 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
             <div className="flex items-start gap-2.5 min-w-0 sm:flex-1">
               <Check size={16} weight="bold" className="shrink-0" style={{ marginTop: 1 }} />
               <div className="min-w-0 text-[13px] font-mono leading-snug">
-                <span style={{ fontWeight: 700 }}>Release replaced.</span> Now filed as {replaced.name}.
+                <span style={{ fontWeight: 700 }}>{t('rec.replaced')}</span> {t('rec.nowFiled', { name: replaced.name })}
               </div>
             </div>
             {/* Two different intents: Undo puts back what you had, Pick another
@@ -4008,11 +3944,11 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
             <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
               {reidentifyResults?.length > 0 && (
                 <button onClick={showPreviousResults} className="px-3 py-1.5 rounded-full text-[12px] font-mono font-bold uppercase tracking-[0.08em] transition-all active:scale-95 whitespace-nowrap" style={{ background: 'transparent', color: '#08080c', border: '1px solid rgba(8,8,12,0.35)' }}>
-                  Pick another
+                  {t('rec.pickAnother')}
                 </button>
               )}
               <button onClick={undoReplace} className="px-3 py-1.5 rounded-full text-[12px] font-mono font-bold uppercase tracking-[0.08em] transition-all active:scale-95 whitespace-nowrap" style={{ background: '#08080c', color: '#cafe04' }}>
-                Undo
+                {t('common.undo')}
               </button>
             </div>
           </div>
@@ -4026,11 +3962,11 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
             data-open={reidentifying ? 'true' : undefined}
             className="vv-reid-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] tracking-[0.12em] uppercase font-mono transition-all active:scale-95">
             <Scan size={11} weight="bold" />
-            {reidentifying ? 'Close' : record.identified === false ? 'Identify this record' : 'Re-identify'}
+            {reidentifying ? t('common.close') : record.identified === false ? t('rec.identify') : t('rec.reidentify')}
           </button>
           {record.identified === false && !reidentifying && (
             <div className="mt-2 text-[13px] font-mono" style={{ color: 'rgba(var(--fg),0.40)' }}>
-              This record is not matched to a release yet -- identify it to pull artwork and tracklist.
+              {t('rec.unmatched')}
             </div>
           )}
         </div>
@@ -4038,12 +3974,12 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
         {/* Re-identify panel */}
         {reidentifying && (
           <div className="mb-5 p-4 rounded-2xl" style={{ background: 'rgba(var(--fg),0.03)', border: '1px solid rgba(var(--fg),0.08)' }}>
-            <div className="text-[11px] tracking-[0.22em] uppercase font-mono text-white/25 mb-3">Find correct release</div>
+            <div className="text-[11px] tracking-[0.22em] uppercase font-mono text-white/25 mb-3">{t('rec.findCorrect')}</div>
             <div className="flex flex-col gap-2 mb-3">
               {[
-                { label: 'Artist', val: searchArtist, set: setSearchArtist },
-                { label: 'Title', val: searchTitle, set: setSearchTitle },
-                { label: 'Cat #', val: searchCatno, set: setSearchCatno },
+                { label: t('sort.artist'), val: searchArtist, set: setSearchArtist },
+                { label: t('sort.title'), val: searchTitle, set: setSearchTitle },
+                { label: t('rec.cat'), val: searchCatno, set: setSearchCatno },
               ].map(({ label, val, set }) => (
                 <div key={label} className="flex items-center gap-2">
                   <span style={{ width: 40, fontSize: 14, fontFamily: 'monospace', letterSpacing: '0.15em', textTransform: 'uppercase', color: 'rgba(var(--fg),0.28)', flexShrink: 0 }}>{label}</span>
@@ -4052,11 +3988,11 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
               ))}
             </div>
             <button onClick={doReidentifySearch} disabled={reidentifyLoading} className="vv-search-btn flex items-center gap-2 px-4 py-2 rounded-full text-[14px] font-mono transition-all disabled:opacity-40">
-              {reidentifyLoading ? <><div className="w-3 h-3 rounded-full border border-t-transparent animate-spin" style={{ borderColor: `rgba(${localAccent},0.4)`, borderTopColor: 'transparent' }} />Searching...</> : <><MagnifyingGlass size={12} />Search Discogs</>}
+              {reidentifyLoading ? <><div className="w-3 h-3 rounded-full border border-t-transparent animate-spin" style={{ borderColor: `rgba(${localAccent},0.4)`, borderTopColor: 'transparent' }} />{t('common.searching')}</> : <><MagnifyingGlass size={12} />{t('rec.searchDiscogs')}</>}
             </button>
             {reidentifyError && <div className="mt-2 text-[13px] font-mono text-red-400/70">{reidentifyError}</div>}
             {reidentifyResults !== null && reidentifyResults.length === 0 && !reidentifyLoading && (
-              <div className="mt-3 text-[14px] font-mono text-white/30">No results found. Try different search terms.</div>
+              <div className="mt-3 text-[14px] font-mono text-white/30">{t('rec.noResults')}</div>
             )}
             {reidentifyResults && reidentifyResults.length > 0 && (
               <div ref={reidResultsRef} className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -4072,13 +4008,13 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
                     {pickedCandidateId === c.id && !reidentifyPicking && (
                       <div className="absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-full flex items-center gap-1" style={{ background: '#cafe04', color: '#08080c' }}>
                         <Check size={8} weight="bold" />
-                        <span className="text-[9px] font-mono font-bold uppercase tracking-[0.1em]">Current</span>
+                        <span className="text-[9px] font-mono font-bold uppercase tracking-[0.1em]">{t('rec.current')}</span>
                       </div>
                     )}
                     {reidentifyPicking === c.id && (
                       <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-xl" style={{ background: 'rgba(0,0,0,0.55)' }}>
                         <div className="w-5 h-5 rounded-full border-2 animate-spin" style={{ borderColor: 'rgba(202,254,4,0.35)', borderTopColor: '#cafe04' }} />
-                        <span className="text-[11px] font-mono uppercase tracking-[0.15em]" style={{ color: '#cafe04' }}>Replacing...</span>
+                        <span className="text-[11px] font-mono uppercase tracking-[0.15em]" style={{ color: '#cafe04' }}>{t('rec.replacing')}</span>
                       </div>
                     )}
                     {c.coverUrl && <img src={c.coverUrl} alt="" loading="lazy" decoding="async" className="w-full aspect-square object-cover rounded-lg mb-1.5 opacity-80" />}
@@ -4094,7 +4030,7 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
 
         {record.tracklist && record.tracklist.length > 0 && (
           <div className="mb-5">
-            <div className="text-[13px] tracking-[0.2em] uppercase text-white/40 mb-3 font-mono">Tracklist</div>
+            <div className="text-[13px] tracking-[0.2em] uppercase text-white/40 mb-3 font-mono">{t('rec.tracklist')}</div>
             <div className="space-y-0.5">
               {record.tracklist.map((track, i) => (
                 <TrackRow key={i} track={{ ...track, bpm: track.bpm ?? localBpms[i] ?? null, hot: localHots[i] ?? track.hot ?? false }} index={i} accentRGB={accentRGB} playingPreview={playingPreview} onPlay={playPreview} bpmLoading={bpmDetecting.has(i)} onHotToggle={toggleHot} />
@@ -4109,13 +4045,13 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
             {price === null && (
               <button onClick={checkPrice} disabled={priceLoading} className="flex items-center gap-2 px-4 py-2 rounded-full text-[14px] font-mono transition-all disabled:opacity-50" style={{ border: "1px solid rgba(var(--fg),0.10)", color: "rgba(var(--fg),0.45)", background: "rgba(var(--fg),0.025)" }}>
                 {priceLoading
-                  ? <><div className="w-3 h-3 rounded-full border border-t-transparent animate-spin" style={{ borderColor: "rgba(var(--fg),0.3)", borderTopColor: "transparent" }} />Checking prices...</>
-                  : <><MagnifyingGlass size={12} />Check marketplace price</>
+                  ? <><div className="w-3 h-3 rounded-full border border-t-transparent animate-spin" style={{ borderColor: "rgba(var(--fg),0.3)", borderTopColor: "transparent" }} />{t('price.checking')}</>
+                  : <><MagnifyingGlass size={12} />{t('price.check')}</>
                 }
               </button>
             )}
             {price === false && (
-              <div className="text-[14px] font-mono text-white/25">No listings found on Discogs marketplace.</div>
+              <div className="text-[14px] font-mono text-white/25">{t('price.none')}</div>
             )}
             {price && typeof price === "object" && (
               <PriceGraph price={price} accentRGB={localAccent} mediaCondition={record.mediaCondition || ''} onRefresh={checkPrice} refreshing={priceLoading} />
@@ -4124,8 +4060,8 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
         )}
 
         <div className="flex items-center gap-3 mb-3 flex-wrap">
-          <button onClick={() => { if (window.confirm('Remove this record from your collection?')) onRemove(); }} className="flex items-center gap-2 px-4 py-2 rounded-full text-[14px] font-mono transition-all" style={{ color: "rgba(220,100,100,0.60)", border: "1px solid rgba(220,100,100,0.15)", background: "transparent" }}>
-            <Trash size={12} />Remove from collection
+          <button onClick={() => { if (window.confirm(t('rec.removeConfirm'))) onRemove(); }} className="flex items-center gap-2 px-4 py-2 rounded-full text-[14px] font-mono transition-all" style={{ color: "rgba(220,100,100,0.60)", border: "1px solid rgba(220,100,100,0.15)", background: "transparent" }}>
+            <Trash size={12} />{t('rec.remove')}
           </button>
         </div>
         </div>{/* end px-6 content wrapper */}
@@ -4156,7 +4092,7 @@ function conditionRamp(accentStr, steps = 6) {
   const relLum = rgb => 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
   const contrast = (a, b) => { const [hi, lo] = [relLum(a), relLum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
   const okL = rgb => Math.cbrt(relLum(rgb));
-  const mix = (a, b, t) => a.map((c, i) => c + (b[i] - c) * t);
+  const mix = (a, b, tk) => a.map((c, i) => c + (b[i] - c) * tk);
 
   const mx = Math.max(...accent, 1);
   const base = accent.map(c => c * (200 / mx));
@@ -4185,18 +4121,18 @@ function PriceGraph({ price, accentRGB, mediaCondition, onRefresh, refreshing })
   const headline = conditions.find(c => c.grade === headGrade);
 
   const checked = price.checkedAt
-    ? new Date(price.checkedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+    ? new Date(price.checkedAt).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })
     : null;
   const sellerHint = /^http_(401|403|404)$/.test(price.suggestionsStatus || '');
 
   return (
     <div className="rounded-2xl px-4 py-3" style={{ background: 'rgba(var(--fg),0.02)', border: '1px solid rgba(var(--fg),0.07)' }}>
       <div className="flex items-baseline justify-between flex-wrap gap-x-3 gap-y-0.5 mb-3">
-        <span className="text-[11px] tracking-[0.25em] uppercase font-mono" style={{ color: 'rgba(var(--fg),0.25)' }}>Marketplace</span>
+        <span className="text-[11px] tracking-[0.25em] uppercase font-mono" style={{ color: 'rgba(var(--fg),0.25)' }}>{t('price.market')}</span>
         <span className="text-[11px] font-mono flex items-baseline gap-2 text-right" style={{ color: 'rgba(var(--fg),0.22)' }}>
           {price.totalListings > 0 && <span>{price.totalListings} for sale{!conditions.length && price.floor ? ` · from ${fmt(price.floor.value)}` : ''}</span>}
           <button onClick={onRefresh} disabled={refreshing} className="underline-offset-2 hover:underline disabled:opacity-40" style={{ color: 'rgba(var(--fg),0.3)' }}>
-            {refreshing ? '...' : (checked ? `checked ${checked}` : 'refresh')}
+            {refreshing ? '...' : (checked ? t('price.checked', { when: checked }) : t('price.refresh'))}
           </button>
         </span>
       </div>
@@ -4206,12 +4142,12 @@ function PriceGraph({ price, accentRGB, mediaCondition, onRefresh, refreshing })
           {headline && (
             <div className="mb-3">
               <div className="text-[11px] tracking-[0.18em] uppercase font-mono mb-0.5" style={{ color: 'rgba(var(--fg),0.22)' }}>
-                {ownGrade ? `Your copy · ${ownGrade}` : `Typical copy · ${headGrade}`}
+                {ownGrade ? t('price.yours', { grade: ownGrade }) : t('price.typical', { grade: headGrade })}
               </div>
               <div className="text-[20px] font-mono" style={{ color: `rgba(${accentRGB},0.9)` }}>{fmt(headline.value)}</div>
             </div>
           )}
-          <div className="flex flex-col gap-[5px]" role="table" aria-label="Suggested price by condition">
+          <div className="flex flex-col gap-[5px]" role="table" aria-label={t('price.aria')}>
             {conditions.map(({ grade, value }, i) => (
               <div key={grade} role="row" className="grid items-center gap-2" style={{ gridTemplateColumns: '36px 1fr 64px' }}
                 title={`${PRICE_GRADE_NAMES[grade]} (${grade}) · ${fmt(value)}`}>
@@ -4233,15 +4169,15 @@ function PriceGraph({ price, accentRGB, mediaCondition, onRefresh, refreshing })
             ))}
           </div>
           <div className="mt-2.5 text-[10px] font-mono" style={{ color: 'rgba(var(--fg),0.18)' }}>
-            Discogs suggested prices, from this pressing's sales history
+            {t('price.source')}
           </div>
         </>
       ) : (
         <div className="text-[13px] font-mono leading-relaxed" style={{ color: 'rgba(var(--fg),0.3)' }}>
-          {price.totalListings === 0 && (price.floor ? <>Cheapest known listing {fmt(price.floor.value)}. </> : <>No active listings. </>)}
+          {price.totalListings === 0 && (price.floor ? <>{t('price.cheapest', { price: fmt(price.floor.value) })} </> : <>{t('price.noActive')} </>)}
           {sellerHint
-            ? 'Per-condition pricing needs seller settings enabled on the Discogs account behind the API token.'
-            : 'No per-condition sales history for this pressing yet.'}
+            ? t('price.sellerHint')
+            : t('price.noHistory')}
         </div>
       )}
     </div>
@@ -4263,7 +4199,7 @@ function SectionLocked({ note, onUnlock }) {
         style={{ padding: '9px 16px', borderRadius: 999, fontSize: 13, fontFamily: 'monospace', letterSpacing: '0.1em',
                  textTransform: 'uppercase', background: ACID, color: '#08080c',
                  border: 'none', cursor: 'pointer' }}>
-        See plans
+        {t('common.seePlans')}
       </button>
     </div>
   );
@@ -4322,7 +4258,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
     try {
       await onManageSubscription();
     } catch (e) {
-      setBillingErr(e.message || 'Could not open billing. Please try again.');
+      setBillingErr(e.message || t('err.billing'));
       setBillingBusy(false);
     }
   }
@@ -4374,7 +4310,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
         // as text: it is the upsell, and the one case where the two can differ
         // is an admin moving the gate while somebody has the panel open.
         if (res.status === 402) { setImporting(false); onUpgrade?.(); return; }
-        if (!res.ok) throw new Error(data.error || 'Import failed');
+        if (!res.ok) throw new Error(data.error || t('err.importFailed'));
         if (page === 1) setImportProgress({ done: 0, total: data.total });
         const { added, skipped } = await onAddRecordsBulk(data.records);
         totalAdded += added;
@@ -4414,29 +4350,29 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
       setAvatarPreview(resized);
       setAvatarSavedOk(true);
       setTimeout(() => setAvatarSavedOk(false), 3000);
-      onUpdateAvatar(resized).catch(err => setErrorMsg(err?.message || 'Photo saved but could not sync.'));
+      onUpdateAvatar(resized).catch(err => setErrorMsg(err?.message || t('err.photoSync')));
     } catch (err) {
-      setErrorMsg(err?.message || 'Could not process photo.');
+      setErrorMsg(err?.message || t('err.photo'));
     }
   }
 
   function removeAvatar() {
     setAvatarPreview(null);
-    onUpdateAvatar(null).catch(err => setErrorMsg(err?.message || 'Could not remove photo.'));
+    onUpdateAvatar(null).catch(err => setErrorMsg(err?.message || t('err.photoRemove')));
   }
 
   async function saveProfile() {
     setProfileErr('');
     setErrorMsg('');
     const name = displayName.trim();
-    if (!name) { setProfileErr('Enter a collector name.'); return; }
+    if (!name) { setProfileErr(t('acct.needName')); return; }
     const uname = username.trim().toLowerCase();
     if (uname && !/^[a-z0-9_]{3,20}$/.test(uname)) {
       setProfileErr('Username: 3-20 chars, lowercase letters, numbers, underscores.');
       return;
     }
     if (isPublic && !uname) {
-      setProfileErr('Choose a username before making your collection public.');
+      setProfileErr(t('acct.needUsername'));
       return;
     }
     setProfileSaving(true);
@@ -4446,7 +4382,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
       setProfileSavedOk(true);
       setTimeout(() => onClose(), 1600);
     } catch (e) {
-      setProfileErr(e?.message || 'Could not save profile.');
+      setProfileErr(e?.message || t('err.profile'));
     } finally {
       setProfileSaving(false);
     }
@@ -4458,7 +4394,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
       await supabase.auth.resetPasswordForEmail(user.email, { redirectTo: window.location.origin });
       setResetSent(true);
     } catch (e) {
-      setErrorMsg(e?.message || 'Could not send reset email.');
+      setErrorMsg(e?.message || t('err.reset'));
     }
   }
 
@@ -4475,7 +4411,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
         onClick={e => e.stopPropagation()}>
 
         <div className="flex items-center justify-between mb-5">
-          <h2 style={{ fontSize: 20, fontWeight: 600, color: 'rgba(var(--fg),0.9)' }}>Account</h2>
+          <h2 style={{ fontSize: 20, fontWeight: 600, color: 'rgba(var(--fg),0.9)' }}>{t('acct.title')}</h2>
           <button onClick={onClose} className="text-white/30 hover:text-white/70 transition-colors"><X size={16} /></button>
         </div>
 
@@ -4493,7 +4429,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
               transition: 'all 0.3s',
             }}>
             {avatarPreview
-              ? <img src={avatarPreview} alt="Profile" className="w-full h-full object-cover" />
+              ? <img src={avatarPreview} alt={t('nav.profile')} className="w-full h-full object-cover" />
               : (() => { const SpaceIcon = spaceIconFor(profile || { id: user?.id, email: user?.email }); return <SpaceIcon size={38} weight="regular" />; })()
             }
             {avatarSavedOk && (
@@ -4506,14 +4442,14 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
           <div className="flex items-center gap-2">
             <button onClick={() => avatarInputRef.current?.click()}
               style={{ fontSize: 11, fontFamily: 'monospace', color: 'rgba(var(--fg),0.35)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, letterSpacing: '0.06em' }}>
-              {avatarPreview ? 'Change photo' : 'Upload photo'}
+              {avatarPreview ? t('acct.changePhoto') : t('acct.uploadPhoto')}
             </button>
             {avatarPreview && (
               <>
                 <span style={{ color: 'rgba(var(--fg),0.12)', fontSize: 11 }}>|</span>
                 <button onClick={removeAvatar}
                   style={{ fontSize: 11, fontFamily: 'monospace', color: 'rgba(255,100,100,0.45)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, letterSpacing: '0.06em' }}>
-                  Remove
+                  {t('common.remove')}
                 </button>
               </>
             )}
@@ -4526,7 +4462,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
 
         {/* Plan row */}
         <div style={{ borderTop: '1px solid rgba(var(--fg),0.07)', borderBottom: '1px solid rgba(var(--fg),0.07)', paddingTop: 11, paddingBottom: 11, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: 13, fontFamily: 'monospace', color: 'rgba(var(--fg),0.8)' }}>Plan</span>
+          <span style={{ fontSize: 13, fontFamily: 'monospace', color: 'rgba(var(--fg),0.8)' }}>{t('acct.plan')}</span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ fontSize: 12, fontFamily: 'monospace', color: 'rgba(var(--fg),0.7)', letterSpacing: '0.06em', textTransform: 'capitalize' }}>{tier || 'Digger'}</span>
             {!isPaid && (
@@ -4534,7 +4470,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
                 style={{ fontSize: 11, fontFamily: 'monospace', fontWeight: 500, color: 'rgba(var(--fg),0.55)', background: 'transparent', border: '1px solid rgba(var(--fg),0.18)', borderRadius: 20, padding: '3px 10px', cursor: 'pointer', letterSpacing: '0.08em', transition: 'all 0.15s' }}
                 onMouseEnter={e => { e.currentTarget.style.color = 'rgba(var(--fg),0.85)'; e.currentTarget.style.borderColor = 'rgba(var(--fg),0.4)'; }}
                 onMouseLeave={e => { e.currentTarget.style.color = 'rgba(var(--fg),0.55)'; e.currentTarget.style.borderColor = 'rgba(var(--fg),0.18)'; }}>
-                Upgrade →
+                {t('acct.upgrade')} →
               </button>
             )}
           </div>
@@ -4543,26 +4479,26 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
         {/* Accordion sections */}
         <div>
 
-          <AccountSection label="Collector profile" open={openSection === 'profile'} onToggle={() => toggleSection('profile')}>
-            <label style={{ display: 'block', fontSize: 14, fontFamily: 'monospace', letterSpacing: '0.15em', textTransform: 'uppercase', color: 'rgba(var(--fg),0.4)', marginBottom: 6 }}>Name</label>
+          <AccountSection label={t('acct.profile')} open={openSection === 'profile'} onToggle={() => toggleSection('profile')}>
+            <label style={{ display: 'block', fontSize: 14, fontFamily: 'monospace', letterSpacing: '0.15em', textTransform: 'uppercase', color: 'rgba(var(--fg),0.4)', marginBottom: 6 }}>{t('acct.name')}</label>
             <input
               type="text"
               value={displayName}
               onChange={e => { setDisplayName(e.target.value); setProfileSavedOk(false); setProfileErr(''); }}
-              placeholder="Your name"
+              placeholder={t('acct.namePh')}
               style={{ width: '100%', padding: '8px 11px', borderRadius: 9, fontSize: 17, color: 'var(--fg-hex)', background: 'rgba(var(--fg),0.06)', border: '1px solid rgba(var(--fg),0.1)', outline: 'none', marginBottom: 12 }}
               onFocus={e => e.target.style.borderColor = 'rgba(var(--fg),0.3)'}
               onBlur={e => e.target.style.borderColor = 'rgba(var(--fg),0.1)'}
             />
 
-            <label style={{ display: 'block', fontSize: 14, fontFamily: 'monospace', letterSpacing: '0.15em', textTransform: 'uppercase', color: 'rgba(var(--fg),0.4)', marginBottom: 6 }}>Username</label>
+            <label style={{ display: 'block', fontSize: 14, fontFamily: 'monospace', letterSpacing: '0.15em', textTransform: 'uppercase', color: 'rgba(var(--fg),0.4)', marginBottom: 6 }}>{t('acct.username')}</label>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
               <span style={{ fontSize: 20, color: 'rgba(var(--fg),0.35)', fontFamily: 'monospace' }}>@</span>
               <input
                 type="text"
                 value={username}
                 onChange={e => { setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '')); setProfileSavedOk(false); setProfileErr(''); }}
-                placeholder="username"
+                placeholder={t('acct.usernamePh')}
                 maxLength={20}
                 style={{ flex: 1, padding: '8px 11px', borderRadius: 9, fontSize: 17, color: 'var(--fg-hex)', background: 'rgba(var(--fg),0.06)', border: '1px solid rgba(var(--fg),0.1)', outline: 'none', fontFamily: 'monospace' }}
                 onFocus={e => e.target.style.borderColor = 'rgba(var(--fg),0.3)'}
@@ -4570,11 +4506,11 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
               />
             </div>
 
-            <label style={{ display: 'block', fontSize: 14, fontFamily: 'monospace', letterSpacing: '0.15em', textTransform: 'uppercase', color: 'rgba(var(--fg),0.4)', marginBottom: 6 }}>Bio</label>
+            <label style={{ display: 'block', fontSize: 14, fontFamily: 'monospace', letterSpacing: '0.15em', textTransform: 'uppercase', color: 'rgba(var(--fg),0.4)', marginBottom: 6 }}>{t('acct.bio')}</label>
             <textarea
               value={bio}
               onChange={e => { setBio(e.target.value.slice(0, 160)); setProfileSavedOk(false); setProfileErr(''); }}
-              placeholder="A line about your taste, your rig, your scene…"
+              placeholder={t('acct.bioPh')}
               rows={2}
               style={{ width: '100%', padding: '8px 11px', borderRadius: 9, fontSize: 17, color: 'var(--fg-hex)', background: 'rgba(var(--fg),0.06)', border: '1px solid rgba(var(--fg),0.1)', outline: 'none', resize: 'none', marginBottom: 4 }}
               onFocus={e => e.target.style.borderColor = 'rgba(var(--fg),0.3)'}
@@ -4584,12 +4520,12 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
               <div>
-                <div style={{ fontSize: 16, color: isPublic ? 'rgba(120,220,140,0.9)' : 'rgba(var(--fg),0.7)', transition: 'color 0.2s' }}>{isPublic ? 'Public collection' : 'Private collection'}</div>
-                <div style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.3)' }}>{isPublic ? 'Anyone can view your records' : 'Only you can see your records'}</div>
+                <div style={{ fontSize: 16, color: isPublic ? 'rgba(120,220,140,0.9)' : 'rgba(var(--fg),0.7)', transition: 'color 0.2s' }}>{isPublic ? t('acct.public') : t('acct.private')}</div>
+                <div style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.3)' }}>{isPublic ? t('acct.publicSub') : t('acct.privateSub')}</div>
               </div>
               <button
                 onClick={() => { setIsPublic(v => !v); setProfileSavedOk(false); setProfileErr(''); }}
-                aria-label="Toggle public collection"
+                aria-label={t('acct.togglePublic')}
                 style={{ position: 'relative', width: 44, height: 24, borderRadius: 12, background: isPublic ? 'rgba(120,220,140,0.45)' : 'rgba(var(--fg),0.12)', border: '1px solid rgba(var(--fg),0.15)', cursor: 'pointer', padding: 0, flexShrink: 0, transition: 'background 0.2s' }}>
                 <span style={{ position: 'absolute', top: 3, left: isPublic ? 21 : 3, width: 16, height: 16, borderRadius: '50%', background: 'rgba(255,255,255,0.9)', transition: 'left 0.2s cubic-bezier(0.34,1.4,0.64,1)' }} />
               </button>
@@ -4600,20 +4536,20 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <button onClick={saveProfile} disabled={profileSaving || profileSavedOk}
                 style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '8px 16px', borderRadius: 9, fontSize: 16, fontWeight: 600, color: 'var(--bg-hex)', background: profileSaving ? 'rgba(var(--fg),0.3)' : profileSavedOk ? 'rgba(120,220,140,0.9)' : 'rgba(var(--fg),0.9)', border: 'none', cursor: (profileSaving || profileSavedOk) ? 'default' : 'pointer', transition: 'background 0.2s' }}>
-                {profileSaving ? 'Saving...' : profileSavedOk ? (<><Check size={13} weight="bold" />Saved!</>) : 'Save profile'}
+                {profileSaving ? t('common.saving') : profileSavedOk ? (<><Check size={13} weight="bold" />{t('common.saved')}</>) : t('acct.saveProfile')}
               </button>
               {!profileSaving && !profileSavedOk && profile?.username && profile?.is_public && (
                 <button onClick={() => onViewProfile?.(profile.username)}
                   style={{ fontSize: 15, fontFamily: 'monospace', color: 'rgba(var(--fg),0.45)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
-                  View my profile →
+                  {t('acct.viewProfile')} →
                 </button>
               )}
             </div>
           </AccountSection>
 
-          <AccountLink label="Badges" onClick={onOpenBadges} />
+          <AccountLink label={t('acct.badges')} onClick={onOpenBadges} />
 
-          <AccountSection label="Password" open={openSection === 'password'} onToggle={() => toggleSection('password')}>
+          <AccountSection label={t('acct.password')} open={openSection === 'password'} onToggle={() => toggleSection('password')}>
             {resetSent ? (
               <p style={{ fontSize: 16, color: '#86efac', fontFamily: 'monospace' }}>Reset link sent to {user.email}</p>
             ) : (
@@ -4621,28 +4557,28 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
                 style={{ fontSize: 16, fontFamily: 'monospace', color: 'rgba(var(--fg),0.45)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
                 onMouseEnter={e => e.currentTarget.style.color = 'rgba(var(--fg),0.75)'}
                 onMouseLeave={e => e.currentTarget.style.color = 'rgba(var(--fg),0.45)'}>
-                Send password reset email
+                {t('acct.sendReset')}
               </button>
             )}
           </AccountSection>
 
           {isPaid && (
-            <AccountSection label="Billing" open={openSection === 'billing'} onToggle={() => toggleSection('billing')}>
+            <AccountSection label={t('acct.billing')} open={openSection === 'billing'} onToggle={() => toggleSection('billing')}>
               <p style={{ fontSize: 15, fontFamily: 'monospace', color: 'rgba(var(--fg),0.35)', marginBottom: 12 }}>
-                You're on the <span style={{ color: 'rgba(var(--fg),0.6)', textTransform: 'capitalize' }}>{tier}</span> plan. Manage your subscription on Stripe to change plan, update your payment method, view invoices, or cancel.
+                {t('acct.billingA')}<span style={{ color: 'rgba(var(--fg),0.6)', textTransform: 'capitalize' }}>{tier}</span> {t('acct.billingB')}
               </p>
               {billingErr && <p style={{ fontSize: 15, color: '#fca5a5', marginBottom: 10, fontFamily: 'monospace' }}>{billingErr}</p>}
               <button onClick={openBillingPortal} disabled={billingBusy}
                 style={{ fontSize: 16, fontFamily: 'monospace', color: 'rgba(var(--fg),0.45)', background: 'none', border: 'none', cursor: billingBusy ? 'default' : 'pointer', padding: 0 }}
                 onMouseEnter={e => { if (!billingBusy) e.currentTarget.style.color = 'rgba(var(--fg),0.75)'; }}
                 onMouseLeave={e => { if (!billingBusy) e.currentTarget.style.color = 'rgba(var(--fg),0.45)'; }}>
-                {billingBusy ? 'Opening...' : 'Manage billing on Stripe →'}
+                {billingBusy ? t('common.opening') : t('acct.manageBilling')}
               </button>
             </AccountSection>
           )}
 
-          <AccountSection label="Export" open={openSection === 'export'} onToggle={() => toggleSection('export')}>
-            <p style={{ fontSize: 15, fontFamily: 'monospace', color: 'rgba(var(--fg),0.35)', marginBottom: 12 }}>Download your collection as a spreadsheet, or print sleeve labels for selected records.</p>
+          <AccountSection label={t('acct.export')} open={openSection === 'export'} onToggle={() => toggleSection('export')}>
+            <p style={{ fontSize: 15, fontFamily: 'monospace', color: 'rgba(var(--fg),0.35)', marginBottom: 12 }}>{t('acct.exportBody')}</p>
             <div className="flex flex-wrap gap-2">
               <button onClick={onDownloadCSV}
                 className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-mono transition-all"
@@ -4656,18 +4592,18 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
                 style={{ background: 'rgba(var(--fg),0.07)', border: '1px solid rgba(var(--fg),0.12)', color: 'rgba(var(--fg),0.6)', cursor: 'pointer' }}
                 onMouseEnter={e => { e.currentTarget.style.background = 'rgba(var(--fg),0.11)'; e.currentTarget.style.color = 'rgba(var(--fg),0.85)'; }}
                 onMouseLeave={e => { e.currentTarget.style.background = 'rgba(var(--fg),0.07)'; e.currentTarget.style.color = 'rgba(var(--fg),0.6)'; }}>
-                <Printer size={13} />Labels
+                <Printer size={13} />{t('acct.labels')}
               </button>
             </div>
           </AccountSection>
 
-          <AccountSection label="Import from Discogs" open={openSection === 'discogs-import'} onToggle={() => toggleSection('discogs-import')}
+          <AccountSection label={t('acct.discogsImport')} open={openSection === 'discogs-import'} onToggle={() => toggleSection('discogs-import')}
             locked={!canImport} onUnlock={onUpgrade}
-            lockNote={`Pulling a Discogs collection into ${APP_NAME} is a Selector feature. It walks the Discogs API a page at a time, against a rate limit shared with everyone's scanning.`}>
+            lockNote={t('acct.discogsLock', { app: APP_NAME })}>
             {!importing && !importResult && (
               <>
                 <p style={{ fontSize: 15, fontFamily: 'monospace', color: 'rgba(var(--fg),0.35)', marginBottom: 12 }}>
-                  Import your Discogs collection directly into {APP_NAME}. Your collection must be set to Public in Discogs Settings.
+                  {t('acct.discogsBody', { app: APP_NAME })}
                 </p>
                 <div className="flex gap-2">
                   <input
@@ -4675,7 +4611,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
                     value={discogsUser}
                     onChange={e => { setDiscogsUser(e.target.value); setImportError(''); }}
                     onKeyDown={e => e.key === 'Enter' && startImport()}
-                    placeholder="Discogs username"
+                    placeholder={t('acct.discogsUser')}
                     style={{ flex: 1, padding: '8px 11px', borderRadius: 9, fontSize: 17, color: 'var(--fg-hex)', background: 'rgba(var(--fg),0.06)', border: '1px solid rgba(var(--fg),0.1)', outline: 'none', fontFamily: 'monospace' }}
                     onFocus={e => e.target.style.borderColor = 'rgba(var(--fg),0.3)'}
                     onBlur={e => e.target.style.borderColor = 'rgba(var(--fg),0.1)'}
@@ -4690,7 +4626,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
                       cursor: discogsUser.trim() ? 'pointer' : 'default',
                       transition: 'background 0.2s',
                     }}>
-                    <CloudArrowDown size={15} />Import
+                    <CloudArrowDown size={15} />{t('import.title')}
                   </button>
                 </div>
                 {importError && (
@@ -4710,23 +4646,23 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
                   }} />
                 </div>
                 <p style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.5)', marginBottom: 10 }}>
-                  {importProgress.total > 0 ? `${importProgress.done} / ${importProgress.total} records` : 'Starting...'}
+                  {importProgress.total > 0 ? t('acct.progress', { done: importProgress.done, count: importProgress.total }) : t('common.starting')}
                 </p>
                 <button
                   onClick={() => { cancelImport.current = true; }}
                   style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.4)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
-                  Cancel
+                  {t('common.cancel')}
                 </button>
               </div>
             )}
             {!importing && importResult && (
               <div>
                 <p style={{ fontSize: 15, fontFamily: 'monospace', color: 'rgba(120,220,140,0.9)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Check size={14} weight="bold" />Added {importResult.added} records
+                  <Check size={14} weight="bold" />{t('acct.added', { count: importResult.added })}
                 </p>
                 {importResult.skipped > 0 && (
                   <p style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.35)', marginBottom: 10 }}>
-                    {importResult.skipped} duplicates skipped
+                    {t('acct.skipped', { count: importResult.skipped })}
                   </p>
                 )}
                 {importError && (
@@ -4735,15 +4671,15 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
                 <button
                   onClick={() => { setImportResult(null); setImportError(''); }}
                   style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.4)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
-                  Import again
+                  {t('acct.importAgain')}
                 </button>
               </div>
             )}
           </AccountSection>
 
-          <AccountSection label="Import a list" open={openSection === 'file-import'} onToggle={() => toggleSection('file-import')}
+          <AccountSection label={t('acct.importList')} open={openSection === 'file-import'} onToggle={() => toggleSection('file-import')}
             locked={!canImport} onUnlock={onUpgrade}
-            lockNote="Importing a file or a pasted list is a Selector feature. Every row is looked up on Discogs, so a single list can be a thousand requests.">
+            lockNote={t('acct.importLock')}>
             <input ref={importFileRef} type="file" accept=".csv,.txt,.tsv,text/plain,text/csv,text/tab-separated-values" className="hidden" onChange={handleImportFile} />
             {fileConfirm && !fileImporting && (
               <ImportShapeWarning
@@ -4757,10 +4693,10 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
             {!fileImporting && !fileResult && !fileConfirm && (
               <>
                 <p style={{ fontSize: 15, fontFamily: 'monospace', color: 'rgba(var(--fg),0.35)', lineHeight: 1.6, marginBottom: 12 }}>
-                  Paste a list of records, or upload one. Each row is matched to the most likely vinyl release; anything unmatched is added as a draft to fine-tune with Re-identify.
+                  {t('acct.importBody')}
                 </p>
                 <div style={{ borderRadius: 10, background: 'rgba(var(--fg),0.04)', border: '1px solid rgba(var(--fg),0.08)', padding: '10px 14px', marginBottom: 14 }}>
-                  {[['CSV', 'artist,title'], ['Text', 'Artist - Title']].map(([kind, example]) => (
+                  {[['CSV', 'artist,title'], [t('acct.text'), t('acct.textExample')]].map(([kind, example]) => (
                     <div key={kind} style={{ display: 'flex', alignItems: 'baseline', gap: 12, padding: '3px 0' }}>
                       <span style={{ fontSize: 10, letterSpacing: '0.18em', textTransform: 'uppercase', fontFamily: 'monospace', color: 'rgba(var(--fg),0.30)', width: 40, flexShrink: 0 }}>{kind}</span>
                       <span style={{ fontSize: 13, fontFamily: 'monospace', color: 'rgba(var(--fg),0.65)' }}>{example}</span>
@@ -4775,7 +4711,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
                   onChange={e => setPastedList(e.target.value)}
                   rows={5}
                   spellCheck={false}
-                  aria-label="Paste a list of records"
+                  aria-label={t('acct.pasteAria')}
                   placeholder={'The Adverts - The Peel Sessions\nAerosmith - Live Bootleg'}
                   style={{
                     width: '100%', boxSizing: 'border-box', resize: 'vertical',
@@ -4793,7 +4729,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
                       background: pastedList.trim() ? 'rgba(var(--fg),0.9)' : 'rgba(var(--fg),0.25)',
                       border: 'none', cursor: pastedList.trim() ? 'pointer' : 'not-allowed',
                     }}>
-                    <Rows size={15} />Import pasted list
+                    <Rows size={15} />{t('acct.importPasted')}
                   </button>
                   <button onClick={() => importFileRef.current?.click()}
                     style={{
@@ -4802,7 +4738,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
                       color: 'rgba(var(--fg),0.7)', background: 'rgba(var(--fg),0.05)',
                       border: '1px solid rgba(var(--fg),0.12)', cursor: 'pointer',
                     }}>
-                    <Upload size={15} />Choose file
+                    <Upload size={15} />{t('acct.chooseFile')}
                   </button>
                 </div>
 
@@ -4813,8 +4749,8 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
                 {unmatchedCount > 0 && (
                   <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(var(--fg),0.08)' }}>
                     <p style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(240,190,80,0.8)', marginBottom: 8, lineHeight: 1.5 }}>
-                      {unmatchedCount} imported record{unmatchedCount === 1 ? '' : 's'} never matched a release.
-                      {duplicateCount > 0 && ` ${duplicateCount} of them ${duplicateCount === 1 ? 'is a duplicate' : 'are duplicates'}.`}
+                      {t('acct.neverMatched', { count: unmatchedCount })}
+                      {duplicateCount > 0 && ` ${t('acct.dupesOf', { count: duplicateCount })}`}
                     </p>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       <button onClick={retryUnmatched}
@@ -4824,7 +4760,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
                           color: 'rgba(var(--fg),0.7)', background: 'rgba(var(--fg),0.05)',
                           border: '1px solid rgba(var(--fg),0.12)', cursor: 'pointer',
                         }}>
-                        <ArrowsClockwise size={15} />Match unmatched
+                        <ArrowsClockwise size={15} />{t('acct.matchUnmatched')}
                       </button>
                       {/* Deleting records cannot be undone, so it asks once. */}
                       {duplicateCount > 0 && (
@@ -4837,7 +4773,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
                             border: `1px solid ${confirmDedupe ? 'rgba(252,165,165,0.5)' : 'rgba(var(--fg),0.12)'}`,
                             cursor: 'pointer',
                           }}>
-                          <Trash size={15} />{confirmDedupe ? `Delete ${duplicateCount}? Tap again` : `Remove duplicates (${duplicateCount})`}
+                          <Trash size={15} />{confirmDedupe ? t('import.dedupeConfirm', { count: duplicateCount }) : t('import.dedupe', { count: duplicateCount })}
                         </button>
                       )}
                     </div>
@@ -4858,12 +4794,12 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
                   }} />
                 </div>
                 <p style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.5)', marginBottom: 8 }}>
-                  {fileProgress.done} / {fileProgress.total} · {fileProgress.matched} matched
+                  {fileProgress.done} / {fileProgress.total} · {t('import.matched', { count: fileProgress.matched })}
                 </p>
                 <ImportStatusList items={fileItems} listRef={importListRef} />
                 <button onClick={stopImport}
                   style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.4)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
-                  Stop here
+                  {t('import.stop')}
                 </button>
               </div>
             )}
@@ -4881,7 +4817,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
                       color: 'var(--bg-hex)', background: 'rgba(var(--fg),0.9)',
                       border: 'none', cursor: 'pointer',
                     }}>
-                    Done
+                    {t('common.done')}
                   </button>
                   <button onClick={() => { resetFileImport(); importFileRef.current?.click(); }}
                     style={{
@@ -4890,7 +4826,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
                       color: 'rgba(var(--fg),0.6)', background: 'rgba(var(--fg),0.05)',
                       border: '1px solid rgba(var(--fg),0.1)', cursor: 'pointer',
                     }}>
-                    <Upload size={14} />Import another file
+                    <Upload size={14} />{t('acct.importAnother')}
                   </button>
                   {unmatchedCount > 0 && (
                     <button onClick={retryUnmatched}
@@ -4900,7 +4836,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
                         color: 'rgba(var(--fg),0.6)', background: 'rgba(var(--fg),0.05)',
                         border: '1px solid rgba(var(--fg),0.1)', cursor: 'pointer',
                       }}>
-                      <ArrowsClockwise size={14} />Match unmatched ({unmatchedCount})
+                      <ArrowsClockwise size={14} />{t('import.matchUnmatched', { count: unmatchedCount })}
                     </button>
                   )}
                 </div>
@@ -4908,17 +4844,17 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
             )}
           </AccountSection>
 
-          <AccountSection label="About" open={openSection === 'about'} onToggle={() => toggleSection('about')}>
+          <AccountSection label={t('acct.about')} open={openSection === 'about'} onToggle={() => toggleSection('about')}>
             <div style={{ fontSize: 13, fontFamily: 'monospace', color: 'rgba(var(--fg),0.45)', lineHeight: 1.6, marginBottom: 14 }}>
-              Personal archive for record collectors. Photograph a sleeve, confirm the pressing, file it in crates.
+              {t('acct.aboutBody')}
             </div>
-            <div style={{ fontSize: 11, letterSpacing: '0.22em', textTransform: 'uppercase', fontFamily: 'monospace', color: 'rgba(var(--fg),0.45)', marginBottom: 10 }}>How it works</div>
+            <div style={{ fontSize: 11, letterSpacing: '0.22em', textTransform: 'uppercase', fontFamily: 'monospace', color: 'rgba(var(--fg),0.45)', marginBottom: 10 }}>{t('acct.how')}</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
               {[
-                { Icon: Camera,      title: 'Photograph', desc: 'Camera or photo library' },
-                { Icon: Scan,        title: 'Identify',   desc: 'Matched against Discogs' },
-                { Icon: Sparkle,     title: 'Enrich',     desc: 'Tracklist and BPM' },
-                { Icon: VinylRecord, title: 'File',       desc: 'Assign to crates, sort later' },
+                { Icon: Camera,      title: t('how.photo'), desc: t('how.photoD') },
+                { Icon: Scan,        title: t('how.identify'), desc: t('how.identifyD') },
+                { Icon: Sparkle,     title: t('how.enrich'), desc: t('how.enrichD') },
+                { Icon: VinylRecord, title: t('how.file'), desc: t('how.fileD') },
               ].map(({ Icon, title, desc }) => (
                 <div key={title} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <Icon size={12} style={{ color: `rgba(${accentRGB},0.55)`, flexShrink: 0 }} />
@@ -4927,17 +4863,17 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
                 </div>
               ))}
             </div>
-            <div style={{ fontSize: 11, fontFamily: 'monospace', color: 'rgba(var(--fg),0.35)', paddingTop: 10, borderTop: '1px solid rgba(var(--fg),0.07)' }}>Stored locally and synced across devices</div>
+            <div style={{ fontSize: 11, fontFamily: 'monospace', color: 'rgba(var(--fg),0.35)', paddingTop: 10, borderTop: '1px solid rgba(var(--fg),0.07)' }}>{t('acct.stored')}</div>
           </AccountSection>
 
           {/* Appearance */}
           <div style={{ paddingTop: 14, paddingBottom: 14, borderBottom: '1px solid rgba(var(--fg),0.07)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 13, fontFamily: 'monospace', color: 'rgba(var(--fg),0.8)' }}>Appearance</span>
+            <span style={{ fontSize: 13, fontFamily: 'monospace', color: 'rgba(var(--fg),0.8)' }}>{t('acct.appearance')}</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.6)', letterSpacing: '0.08em' }}>{isDark ? 'Dark' : 'Light'}</span>
+              <span style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.6)', letterSpacing: '0.08em' }}>{isDark ? t('acct.dark') : t('acct.light')}</span>
               <button
                 onClick={onToggleTheme}
-                aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+                aria-label={isDark ? t('acct.toLight') : t('acct.toDark')}
                 style={{
                   position: 'relative',
                   width: 44,
@@ -4964,6 +4900,15 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
             </div>
           </div>
 
+          {/* Language. A native select, because on a phone it opens the
+              system picker, which is the one control everybody already knows.
+              Each name is written in its own language, so somebody who cannot
+              read the current one can still find theirs. */}
+          <div style={{ paddingTop: 14, paddingBottom: 14, borderBottom: '1px solid rgba(var(--fg),0.07)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <span style={{ fontSize: 13, fontFamily: 'monospace', color: 'rgba(var(--fg),0.8)' }}>{t('acct.language')}</span>
+            <LanguageSelect />
+          </div>
+
         </div>
 
         <div className="flex items-center justify-center gap-5 mt-5">
@@ -4973,7 +4918,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
               style={{ fontSize: 12, fontFamily: 'monospace', color: 'rgba(251,191,36,0.55)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, letterSpacing: '0.06em' }}
               onMouseEnter={e => { e.currentTarget.style.color = 'rgba(251,191,36,0.9)'; }}
               onMouseLeave={e => { e.currentTarget.style.color = 'rgba(251,191,36,0.55)'; }}>
-              <Crown size={11} />Admin panel
+              <Crown size={11} />{t('acct.admin')}
             </button>
           )}
           {isAdmin && <span style={{ color: 'rgba(var(--fg),0.12)', fontSize: 12 }}>|</span>}
@@ -4982,7 +4927,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
             style={{ fontSize: 12, fontFamily: 'monospace', color: 'rgba(var(--fg),0.6)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, letterSpacing: '0.06em' }}
             onMouseEnter={e => { e.currentTarget.style.color = 'rgba(239,100,100,0.75)'; }}
             onMouseLeave={e => { e.currentTarget.style.color = 'rgba(var(--fg),0.6)'; }}>
-            <SignOut size={11} />Sign out
+            <SignOut size={11} />{t('acct.signOut')}
           </button>
         </div>
       </div>
@@ -5006,10 +4951,10 @@ function CrateManagerModal({ crates, onClose, onRename, onDelete, crateColors = 
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.75)", backdropFilter: "blur(10px)" }} onClick={onClose}>
       <div className="w-full max-w-sm rounded-3xl p-6" style={{ background: "rgba(var(--bg),0.99)", border: "1px solid rgba(var(--fg),0.08)" }} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-5">
-          <h3 className="text-[14px] tracking-[0.3em] uppercase font-mono text-white/60">Crate manager</h3>
+          <h3 className="text-[14px] tracking-[0.3em] uppercase font-mono text-white/60">{t('crates.manager')}</h3>
           <button onClick={onClose} className="w-7 h-7 rounded-full flex items-center justify-center transition-all" style={{ border: "1px solid rgba(var(--fg),0.08)", color: "rgba(var(--fg),0.40)" }}><X size={13} /></button>
         </div>
-        {crates.length === 0 && <p className="text-white/30 text-sm font-mono text-center py-4">No crates yet.</p>}
+        {crates.length === 0 && <p className="text-white/30 text-sm font-mono text-center py-4">{t('crates.none')}</p>}
         <div className="space-y-2">
           {crates.map((crate) => {
             const activeColor = crateColors[crate] || null;
@@ -5032,7 +4977,7 @@ function CrateManagerModal({ crates, onClose, onRename, onDelete, crateColors = 
                 {/* Colour picker — only shown when editing this crate */}
                 {editingName === crate && (
                   <div className="flex items-center gap-2 px-3 pb-3 pt-0 flex-wrap">
-                    <span className="text-[11px] tracking-[0.18em] uppercase font-mono text-white/20 mr-1">Colour</span>
+                    <span className="text-[11px] tracking-[0.18em] uppercase font-mono text-white/20 mr-1">{t('crates.colour')}</span>
                     {CRATE_PALETTE.map(({ id, hex }) => {
                       const isActive = activeColor === hex;
                       return (
@@ -5107,13 +5052,13 @@ function SmartCratesModal({ collection, onUpdate, onClose, crateColors = {}, onS
         let data = null;
         try { data = JSON.parse(body); } catch { /* not JSON */ }
         if (!res.ok) {
-          if (res.status === 401) throw new Error('Your session expired. Sign out and back in, then try again.');
-          if (res.status === 503) throw new Error('The server is busy. Wait a moment and try again.');
+          if (res.status === 401) throw new Error(t('err.session'));
+          if (res.status === 503) throw new Error(t('err.busyShort'));
           throw new Error(data?.error || (res.status === 504
-            ? 'That took too long. Try again, and it will usually work second time.'
-            : `Sorting failed (HTTP ${res.status}).`));
+            ? t('err.smartSlow')
+            : t('err.sortCode', { status: res.status })));
         }
-        if (!data) throw new Error('The server sent something unreadable. Try again.');
+        if (!data) throw new Error(t('err.unreadable'));
         return data;
       })
       .then(data => {
@@ -5128,7 +5073,7 @@ function SmartCratesModal({ collection, onUpdate, onClose, crateColors = {}, onS
         })));
         setLoading(false);
       })
-      .catch(err => { setError(err.message || 'Sorting failed'); setLoading(false); });
+      .catch(err => { setError(err.message || t('err.sortFailed')); setLoading(false); });
   }, []);
 
   const apply = () => {
@@ -5170,16 +5115,16 @@ function SmartCratesModal({ collection, onUpdate, onClose, crateColors = {}, onS
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2">
             <Sparkle size={14} style={{ color: "rgba(var(--fg),0.45)" }} />
-            <h3 className="text-[14px] tracking-[0.3em] uppercase font-mono" style={{ color: "rgba(var(--fg),0.6)" }}>Smart Crates</h3>
+            <h3 className="text-[14px] tracking-[0.3em] uppercase font-mono" style={{ color: "rgba(var(--fg),0.6)" }}>{t('smart.title')}</h3>
           </div>
-          <button onClick={onClose} aria-label="Close" className="w-7 h-7 rounded-full flex items-center justify-center" style={{ border: "1px solid rgba(var(--fg),0.08)", color: "rgba(var(--fg),0.40)" }}><X size={13} /></button>
+          <button onClick={onClose} aria-label={t('common.close')} className="w-7 h-7 rounded-full flex items-center justify-center" style={{ border: "1px solid rgba(var(--fg),0.08)", color: "rgba(var(--fg),0.40)" }}><X size={13} /></button>
         </div>
 
         {loading && (
           <div className="flex flex-col items-center justify-center py-14 gap-5">
             <div className="w-10 h-10 rounded-full animate-spin" style={{ border: "2.5px solid rgba(var(--fg),0.07)", borderTopColor: "rgba(var(--fg),0.55)" }} />
             <div className="text-[13px] font-mono tracking-wide" style={{ color: "rgba(var(--fg),0.35)" }}>
-              {mode === 'unfiled' ? `Filing ${sent.length} record${sent.length !== 1 ? 's' : ''}...` : 'Sorting your collection...'}
+              {mode === 'unfiled' ? t('smart.filing', { count: sent.length }) : t('smart.sorting')}
             </div>
           </div>
         )}
@@ -5193,7 +5138,7 @@ function SmartCratesModal({ collection, onUpdate, onClose, crateColors = {}, onS
         {!loading && !error && crates && crates.length === 0 && (
           <div className="py-8 text-center">
             <p className="text-[13px] font-mono leading-relaxed" style={{ color: "rgba(var(--fg),0.45)" }}>
-              Nothing to file this time. These records are too distinctive to group with the rest without forcing it.
+              {t('smart.nothing')}
             </p>
           </div>
         )}
@@ -5204,8 +5149,8 @@ function SmartCratesModal({ collection, onUpdate, onClose, crateColors = {}, onS
                 rather than force it, so a shortfall is normal, but silence here
                 reads as "it missed some". */}
             <p className="text-[12px] font-mono mb-3 leading-relaxed" style={{ color: "rgba(var(--fg),0.45)" }}>
-              Filed {filed} of {total} record{total !== 1 ? 's' : ''}.
-              {unfiled > 0 && ` ${unfiled} left unfiled, with no group it genuinely belongs to.`}
+              {t('smart.filed', { filed, count: total })}
+              {unfiled > 0 && ` ${t('smart.leftUnfiled', { count: unfiled })}`}
             </p>
             <div className="overflow-y-auto flex-1 space-y-2 pr-0.5" style={{ minHeight: 0 }}>
               {crates.map((crate, i) => (
@@ -5220,10 +5165,10 @@ function SmartCratesModal({ collection, onUpdate, onClose, crateColors = {}, onS
             </div>
             <div className="flex gap-3 mt-5">
               <button onClick={apply} className="flex-1 py-2.5 rounded-2xl text-[13px] font-mono transition-all" style={{ background: "rgba(var(--fg),0.08)", color: "rgba(var(--fg),0.75)", border: "1px solid rgba(var(--fg),0.12)" }}>
-                Apply {crates.length} crate{crates.length !== 1 ? "s" : ""}
+                {t('smart.apply', { count: crates.length })}
               </button>
               <button onClick={onClose} className="px-5 py-2.5 rounded-2xl text-[13px] font-mono" style={{ color: "rgba(var(--fg),0.35)", border: "1px solid rgba(var(--fg),0.08)" }}>
-                Discard
+                {t('smart.discard')}
               </button>
             </div>
           </>
@@ -5271,7 +5216,7 @@ function CratesTabView({ collection, allCrates, onUpdate, onRename, onDelete, cr
       <div className="mb-6 pb-6" style={{ borderBottom: '1px solid rgba(var(--fg),0.07)' }}>
         <div className="flex items-center gap-1.5 mb-2">
           <Sparkle size={12} style={{ color: "rgba(var(--fg),0.45)", flexShrink: 0 }} />
-          <span className="text-[11px] tracking-[0.2em] uppercase font-mono" style={{ color: "rgba(var(--fg),0.45)" }}>Smart Crates</span>
+          <span className="text-[11px] tracking-[0.2em] uppercase font-mono" style={{ color: "rgba(var(--fg),0.45)" }}>{t('smart.title')}</span>
         </div>
         <p className="text-[12px] font-mono mb-3" style={{ color: "rgba(var(--fg),0.45)" }}>
           AI sorts your collection into crates by sound, era and scene.
@@ -5286,7 +5231,7 @@ function CratesTabView({ collection, allCrates, onUpdate, onRename, onDelete, cr
             onMouseLeave={e => { if (gated || canScan) e.currentTarget.style.background = '#C9FF00'; }}
           >
             {gated && <LockSimple size={12} weight="fill" />}
-            {gated ? 'Sorting is a Selector feature' : 'Sort my collection'}
+            {gated ? t('smart.gated') : t('smart.sortMine')}
           </button>
         ) : (
           <>
@@ -5299,7 +5244,7 @@ function CratesTabView({ collection, allCrates, onUpdate, onRename, onDelete, cr
                 onMouseEnter={e => { if (unfiledCount > 0) e.currentTarget.style.background = '#d8ff33'; }}
                 onMouseLeave={e => { if (unfiledCount > 0) e.currentTarget.style.background = '#C9FF00'; }}
               >
-                {unfiledCount > 0 ? `Sort unfiled records (${unfiledCount})` : 'Everything is filed'}
+                {unfiledCount > 0 ? t('smart.sortUnfiled', { count: unfiledCount }) : t('smart.allFiled')}
               </button>
               <button
                 onClick={() => {
@@ -5310,11 +5255,11 @@ function CratesTabView({ collection, allCrates, onUpdate, onRename, onDelete, cr
                 className="text-[13px] font-mono transition-all px-4 py-2.5 rounded-2xl"
                 style={{ background: 'transparent', border: '1px solid rgba(var(--fg),0.14)', color: canScan ? 'rgba(var(--fg),0.55)' : 'rgba(var(--fg),0.25)', cursor: canScan ? 'pointer' : 'not-allowed' }}
               >
-                Re-sort everything
+                {t('smart.resort')}
               </button>
             </div>
             <p className="text-[11px] font-mono mt-2.5 leading-relaxed" style={{ color: "rgba(var(--fg),0.38)" }}>
-              Sorting unfiled records only looks at records in no crate at all. It files them into your existing crates and makes a new one only where nothing fits. Records you filed yourself are left alone.
+              {t('smart.explain')}
             </p>
           </>
         )}
@@ -5324,11 +5269,11 @@ function CratesTabView({ collection, allCrates, onUpdate, onRename, onDelete, cr
       {allCrates.length > 0 && (
         <div className="flex items-center gap-1.5 mb-3">
           <Wrench size={12} style={{ color: "rgba(var(--fg),0.45)", flexShrink: 0 }} />
-          <span className="text-[11px] tracking-[0.2em] uppercase font-mono" style={{ color: "rgba(var(--fg),0.45)" }}>Edit Crates</span>
+          <span className="text-[11px] tracking-[0.2em] uppercase font-mono" style={{ color: "rgba(var(--fg),0.45)" }}>{t('crates.edit')}</span>
         </div>
       )}
       {allCrates.length === 0 ? (
-        <p className="text-[13px] font-mono" style={{ color: "rgba(var(--fg),0.25)" }}>No crates yet. Open a record and assign it to a crate to get started.</p>
+        <p className="text-[13px] font-mono" style={{ color: "rgba(var(--fg),0.25)" }}>{t('crates.noneHint')}</p>
       ) : (
         <div className="space-y-2">
           {allCrates.map((crate) => {
@@ -5372,7 +5317,7 @@ function CratesTabView({ collection, allCrates, onUpdate, onRename, onDelete, cr
                 </div>
                 {editingName === crate && (
                   <div className="flex items-center gap-2 px-3 pb-3 pt-0 flex-wrap">
-                    <span className="text-[11px] tracking-[0.18em] uppercase font-mono text-white/20 mr-1">Colour</span>
+                    <span className="text-[11px] tracking-[0.18em] uppercase font-mono text-white/20 mr-1">{t('crates.colour')}</span>
                     {CRATE_PALETTE.map(({ id, hex }) => {
                       const isActive = activeColor === hex;
                       return (
@@ -5382,7 +5327,7 @@ function CratesTabView({ collection, allCrates, onUpdate, onRename, onDelete, cr
                       );
                     })}
                     {activeColor && (
-                      <button onClick={() => onSetColor(crate, null)} className="text-[11px] font-mono tracking-wide ml-1 transition-all" style={{ color: 'rgba(var(--fg),0.22)', borderBottom: '1px solid rgba(var(--fg),0.10)', lineHeight: '1.1' }}>clear</button>
+                      <button onClick={() => onSetColor(crate, null)} className="text-[11px] font-mono tracking-wide ml-1 transition-all" style={{ color: 'rgba(var(--fg),0.22)', borderBottom: '1px solid rgba(var(--fg),0.10)', lineHeight: '1.1' }}>{t('crates.clear')}</button>
                     )}
                   </div>
                 )}
@@ -5406,10 +5351,10 @@ function BatchView({ queue, processing, onResolve, onBatch, onStop, accentRGB, o
         <div className="w-16 h-16 rounded-2xl flex items-center justify-center mb-6" style={glassSubtle()}>
           <GridNine size={28} weight="thin" className="opacity-25" />
         </div>
-        <h2 className="text-2xl mb-2 font-display"><span className="italic">Batch</span> scan</h2>
-        <p className="text-white/35 text-sm mb-6 leading-relaxed">Upload multiple sleeve photos. We scan them in order, auto-save confirmed matches, and pause on disambiguation.</p>
+        <h2 className="text-2xl mb-2 font-display">{t('batch.scanA')}<span className="italic">{t('batch.batch')}</span>{t('batch.scanB')}</h2>
+        <p className="text-white/35 text-sm mb-6 leading-relaxed">{t('batch.body')}</p>
         <label className="cursor-pointer px-5 py-2.5 rounded-full text-sm font-mono transition-all" style={{ border: "1px solid rgba(var(--fg),0.14)", color: "rgba(var(--fg),0.55)", background: "rgba(var(--fg),0.03)" }}>
-          Choose photos
+          {t('batch.choose')}
           <input type="file" accept="image/*" multiple onChange={(e) => e.target.files?.length && onBatch(e.target.files)} className="hidden" />
         </label>
       </div>
@@ -5430,30 +5375,30 @@ function BatchView({ queue, processing, onResolve, onBatch, onStop, accentRGB, o
   return (
     <div className="pt-6 md:pt-10">
       <div className="flex items-center gap-3 mb-6">
-        <h2 className="text-2xl font-display"><span className="italic">Batch</span> progress</h2>
-        <span className="text-[14px] font-mono text-white/35">{done}/{queue.length} saved</span>
+        <h2 className="text-2xl font-display">{t('batch.progA')}<span className="italic">{t('batch.batch')}</span>{t('batch.progB')}</h2>
+        <span className="text-[14px] font-mono text-white/35">{t('batch.saved', { done, total: queue.length })}</span>
         {processing && <div className="w-4 h-4 rounded-full border-2 animate-spin" style={{ borderColor: `rgba(${accentRGB},0.25)`, borderTopColor: `rgb(${accentRGB})` }} />}
         {processing && onStop && (
           <button onClick={onStop} className="ml-auto inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[13px] font-mono transition-all hover:opacity-80" style={{ border: "1px solid rgba(var(--fg),0.12)", color: "rgba(var(--fg),0.5)", background: "rgba(var(--fg),0.03)" }}>
-            <X size={11} />Stop
+            <X size={11} />{t('batch.stop')}
           </button>
         )}
       </div>
 
-      {queue.some((i) => i.status === "error" && /session expired/i.test(i.errorMsg || "")) && (
+      {queue.some((i) => i.status === "error" && i.errorMsg === t('err.session')) && (
         <div className="mb-5 p-4 rounded-2xl" style={{ background: "rgba(202,254,4,0.05)", border: "1px solid rgba(202,254,4,0.22)" }}>
-          <div className="text-[13px] tracking-[0.2em] uppercase mb-1 font-mono" style={{ color: "rgba(202,254,4,0.7)" }}>Session expired</div>
-          <p className="text-sm text-white/40 mb-3">Your login needs a refresh. Sign out, sign straight back in, then rescan the failed items -- everything saved so far is safe.</p>
+          <div className="text-[13px] tracking-[0.2em] uppercase mb-1 font-mono" style={{ color: "rgba(202,254,4,0.7)" }}>{t('batch.expired')}</div>
+          <p className="text-sm text-white/40 mb-3">{t('batch.expiredBody')}</p>
           <button onClick={onSignOut} className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-[13px] font-mono font-semibold transition-all hover:opacity-85" style={{ background: "#cafe04", color: "#08080c", border: "none" }}>
-            <SignOut size={12} weight="bold" />Sign out now
+            <SignOut size={12} weight="bold" />{t('batch.signOutNow')}
           </button>
         </div>
       )}
 
       {needsReview.length > 0 && (
         <div className="mb-5 p-4 rounded-2xl" style={{ background: "rgba(240,190,80,0.05)", border: "1px solid rgba(240,190,80,0.18)" }}>
-          <div className="text-[13px] tracking-[0.2em] uppercase text-yellow-400/60 mb-1 font-mono">{needsReview.length} needing disambiguation</div>
-          <p className="text-sm text-white/40">Scroll down to pick the correct pressing for flagged records.</p>
+          <div className="text-[13px] tracking-[0.2em] uppercase text-yellow-400/60 mb-1 font-mono">{t('batch.needing', { count: needsReview.length })}</div>
+          <p className="text-sm text-white/40">{t('batch.scroll')}</p>
         </div>
       )}
 
@@ -5471,18 +5416,18 @@ function BatchView({ queue, processing, onResolve, onBatch, onStop, accentRGB, o
                     <div className="text-[13px] text-white/35 font-mono">{item.release.catalogNumber || item.release.label || ""}</div>
                   </>
                 ) : item.status === "disambiguation" ? (
-                  <div className="text-sm text-yellow-400/70 font-mono">Multiple pressings found</div>
+                  <div className="text-sm text-yellow-400/70 font-mono">{t('batch.multiple')}</div>
                 ) : item.status === "error" ? (
-                  <div className="text-sm text-red-400/60 font-mono truncate">{item.errorMsg || "Error"}</div>
+                  <div className="text-sm text-red-400/60 font-mono truncate">{item.errorMsg || t('common.error')}</div>
                 ) : (
-                  <div className="text-sm text-white/35 font-mono capitalize">{item.status}</div>
+                  <div className="text-sm text-white/35 font-mono capitalize">{t(`batch.st.${item.status}`)}</div>
                 )}
               </div>
               {statusIcon(item.status)}
             </div>
             {item.status === "disambiguation" && item.candidates && (
               <div className="px-4 pb-4">
-                <div className="text-[13px] tracking-[0.2em] uppercase text-white/25 mb-2 font-mono">Pick pressing</div>
+                <div className="text-[13px] tracking-[0.2em] uppercase text-white/25 mb-2 font-mono">{t('batch.pick')}</div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {item.candidates.map((c) => (
                     <button key={c.id} onClick={() => onResolve(idx, c)} className="text-left p-2.5 rounded-xl text-[14px] transition-all hover:bg-white/5" style={{ border: "1px solid rgba(var(--fg),0.07)" }}>
@@ -5538,7 +5483,7 @@ function StatsView({ collection, accentRGB, onExplore, onOpenCrate }) {
     return (
       <div className="pt-20 flex flex-col items-center text-center max-w-sm mx-auto" style={{ animation: "fadeUp 0.5s ease-out" }}>
         <ChartBar size={36} weight="thin" className="opacity-20 mb-4" />
-        <p className="text-white/30 text-sm font-mono">No records yet. Scan something first.</p>
+        <p className="text-white/30 text-sm font-mono">{t('stats.empty')}</p>
       </div>
     );
   }
@@ -5586,17 +5531,17 @@ function StatsView({ collection, accentRGB, onExplore, onOpenCrate }) {
 
   return (
     <div className="pt-8 md:pt-12 space-y-5 max-w-2xl" style={{ animation: "fadeUp 0.5s ease-out" }}>
-      <div className="text-[13px] tracking-[0.35em] uppercase mb-2 text-white/25 font-mono">Collection Stats</div>
+      <div className="text-[13px] tracking-[0.35em] uppercase mb-2 text-white/25 font-mono">{t('stats.title')}</div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <StatCard label="Records"    target={total}         suffix=""  ready={ready} />
-        <StatCard label="Crates"     target={totalCrates}   suffix=""  ready={ready} />
-        <StatCard label="Identified" target={pctIdentified} suffix="%" ready={ready} />
-        <StatCard label="Graded"     target={pctGraded}     suffix="%" ready={ready} />
+        <StatCard label={t('stats.records')}    target={total}         suffix=""  ready={ready} />
+        <StatCard label={t('coll.crates')}     target={totalCrates}   suffix=""  ready={ready} />
+        <StatCard label={t('stats.identified')} target={pctIdentified} suffix="%" ready={ready} />
+        <StatCard label={t('stats.graded')}     target={pctGraded}     suffix="%" ready={ready} />
       </div>
 
       {topGenres.length > 0 && (
-        <GlassSection title="Genres" accentRGB={accentRGB}>
+        <GlassSection title={t('stats.genres')} accentRGB={accentRGB}>
           <div className="space-y-2.5">
             {topGenres.map(([genre, count], i) => (
               <button key={genre} onClick={() => onExplore?.({ kind: 'genre', value: genre })}
@@ -5615,7 +5560,7 @@ function StatsView({ collection, accentRGB, onExplore, onOpenCrate }) {
       )}
 
       {Object.values(decadeCounts).some(v => v > 0) && (
-        <GlassSection title="By Decade" accentRGB={accentRGB}>
+        <GlassSection title={t('stats.decade')} accentRGB={accentRGB}>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, height: 96 }}>
             {Object.entries(decadeCounts).map(([decade, count], i) => {
               const c = barColors[i % barColors.length];
@@ -5623,7 +5568,7 @@ function StatsView({ collection, accentRGB, onExplore, onOpenCrate }) {
                 // An empty decade has nothing to open, so it stays inert.
                 <button key={decade} disabled={!count}
                   onClick={() => count && onExplore?.({ kind: 'decade', value: decade })}
-                  title={count ? `Open the ${count} records from the ${decade}` : undefined}
+                  title={count ? t('stats.openDecade', { count, decade }) : undefined}
                   className={count ? 'transition-all hover:opacity-80 active:scale-[0.98]' : undefined}
                   style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, background: 'none', border: 'none', padding: 0, cursor: count && onExplore ? 'pointer' : 'default' }}>
                   <div style={{ fontSize: 12, fontFamily: 'monospace', color: 'rgba(var(--fg),0.40)' }}>{count || ''}</div>
@@ -5639,7 +5584,7 @@ function StatsView({ collection, accentRGB, onExplore, onOpenCrate }) {
       )}
 
       {topLabels.length > 0 && (
-        <GlassSection title="Top Labels" accentRGB={accentRGB}>
+        <GlassSection title={t('stats.labels')} accentRGB={accentRGB}>
           <div className="space-y-2.5">
             {topLabels.map(([label, count], i) => (
               <button key={label} onClick={() => onExplore?.({ kind: 'label', value: label })}
@@ -5658,7 +5603,7 @@ function StatsView({ collection, accentRGB, onExplore, onOpenCrate }) {
       )}
 
       {crateSizes.length > 0 && (
-        <GlassSection title="Crates" accentRGB={accentRGB}>
+        <GlassSection title={t('coll.crates')} accentRGB={accentRGB}>
           <div className="flex flex-wrap gap-2">
             {/* A crate opens the crate filter that already exists, rather than
                 a second mechanism that happens to look the same. */}
@@ -5714,7 +5659,7 @@ function AboutWalkthrough() {
           card's true centre rather than the centre of the disc's overhang. */}
       <div className="relative w-full max-w-sm">
         <WalkthroughCard index={step} steps={steps} onSelect={go} />
-        {[[-1, CaretLeft, 'Previous step'], [1, CaretRight, 'Next step']].map(([dir, Icon, label]) => (
+        {[[-1, CaretLeft, t('walk.prev')], [1, CaretRight, t('walk.next')]].map(([dir, Icon, label]) => (
           <button
             key={label}
             type="button"
@@ -5742,32 +5687,32 @@ function AboutView({ accentRGB }) {
   const [showDemo, setShowDemo] = useState(false);
   return (
     <div className="pt-8 md:pt-14 max-w-2xl" style={{ animation: "fadeUp 0.5s ease-out" }}>
-      <ReelPill onClick={() => setShowDemo(true)} label="Watch demo" icon={Play} size="sm"
+      <ReelPill onClick={() => setShowDemo(true)} label={t('reel.watch')} icon={Play} size="sm"
         className="mb-6" style={{ boxShadow: 'none' }} />
       {showDemo && <DemoReel mode="demo" onDone={() => setShowDemo(false)} />}
       <AboutWalkthrough />
 
-      <div className="text-[13px] tracking-[0.35em] uppercase mb-5 text-white/25 font-mono">About</div>
+      <div className="text-[13px] tracking-[0.35em] uppercase mb-5 text-white/25 font-mono">{t('acct.about')}</div>
       <h2 className="text-4xl md:text-5xl leading-[0.95] mb-8 font-display tracking-tight">
-        Built for the crate,<br />
-        <span className="text-white/35 italic">not the cloud.</span>
+        {t('about.headA')}<br />
+        <span className="text-white/35 italic">{t('about.headB')}</span>
       </h2>
 
       <div className="space-y-8">
         <div className="space-y-4 text-white/55 leading-relaxed text-[19px]">
           <p>
-            {APP_NAME} is a personal archive for record collectors who have more wax than memory. Photograph a sleeve, and within seconds you have the pressing confirmed, the tracklist loaded, BPM and key data attached, and the record filed exactly where you want it.
+            {t('about.p1', { app: APP_NAME })}
           </p>
           <p>
-            No typing, no cross-referencing, no spreadsheet. When the match is unambiguous, it files automatically. When several pressings exist, you pick the right one. That is the only decision required.
+            {t('about.p2')}
           </p>
           <p>
-            The crate system is intentional. Instead of flat tags, {APP_NAME} organises records the way a real DJ would: by feel, era, energy, purpose. Crate names come from the music, not a dropdown. And if the suggestions are not right for how you think, you can name them yourself.
+            {t('about.p3', { app: APP_NAME })}
           </p>
         </div>
 
         <div className="pt-2 border-t border-white/[0.06] text-[14px] text-white/20 font-mono leading-relaxed">
-          Your collection is stored locally and synced to your account across devices.
+          {t('about.stored')}
         </div>
       </div>
     </div>
@@ -5780,11 +5725,11 @@ function DisambiguationView({ candidates, vision, imageUrl, accentRGB, onPick, o
   return (
     <div className="pt-8 md:pt-12" style={{ animation: "fadeUp 0.5s ease-out" }}>
       <div className="mb-10">
-        <div className="text-[13px] tracking-[0.3em] uppercase text-white/30 mb-4 font-mono">Multiple pressings found</div>
-        <h2 className="text-4xl md:text-5xl leading-[1.02] mb-3 font-display tracking-tight"><span className="italic">Pick a pressing</span></h2>
+        <div className="text-[13px] tracking-[0.3em] uppercase text-white/30 mb-4 font-mono">{t('batch.multiple')}</div>
+        <h2 className="text-4xl md:text-5xl leading-[1.02] mb-3 font-display tracking-tight"><span className="italic">{t('dis.pick')}</span></h2>
         {vision && (
           <p className="text-white/35 text-sm font-mono">
-            Read as: <span className="text-white/60">{vision.artist}{vision.title ? ` — ${vision.title}` : ""}</span>
+            {t('dis.readAs')} <span className="text-white/60">{vision.artist}{vision.title ? ` — ${vision.title}` : ""}</span>
             {vision.catalogNumber && <span className="text-white/30"> · {vision.catalogNumber}</span>}
           </p>
         )}
@@ -5798,7 +5743,7 @@ function DisambiguationView({ candidates, vision, imageUrl, accentRGB, onPick, o
         <div className="flex justify-center mt-10">
           <button onClick={onManual} className="inline-flex items-center gap-2 text-[14px] font-mono px-5 py-2.5 rounded-full transition-all hover:opacity-80"
             style={{ border: "1px solid rgba(var(--fg),0.12)", color: "rgba(var(--fg),0.55)", background: "rgba(var(--fg),0.03)" }}>
-            <MagnifyingGlass size={13} />None of these? Search manually
+            <MagnifyingGlass size={13} />{t('dis.none')}
           </button>
         </div>
       )}
@@ -5869,13 +5814,13 @@ function ManualSearchView({ initial, accentRGB, onPick, onCancel, priorSearch, o
       const data = await res.json();
       // A failed search must never masquerade as "no matches" -- rate limits
       // and Discogs hiccups were being shown as not-found.
-      if (!res.ok) throw new Error(data.error || `Search failed (${res.status})`);
+      if (!res.ok) throw new Error(data.error || t('err.searchCode', { status: res.status }));
       const matches = data.matches || [];
       setResults(matches);
       // Hand the list up so "Back to results" can return to it.
       onResults?.(matches, { artist: artist.trim(), title: title.trim(), catno: catno.trim(), country: country.trim() });
     } catch (err) {
-      setError(`Search failed: ${err.message}. Try again in a moment.`);
+      setError(t('err.search', { message: err.message }));
     }
     setLoading(false);
   };
@@ -5892,28 +5837,28 @@ function ManualSearchView({ initial, accentRGB, onPick, onCancel, priorSearch, o
         className="inline-flex items-center gap-2 mb-6 px-4 py-2 rounded-full text-[13px] tracking-[0.1em] uppercase font-mono transition-colors"
         style={{ background: 'rgba(var(--fg),0.05)', border: '1px solid rgba(var(--fg),0.12)', color: 'rgba(var(--fg),0.6)', cursor: 'pointer' }}>
         <CaretLeft size={13} weight="bold" />
-        Home
+        {t('common.home')}
       </button>
       <div className="mb-8">
-        <div className="text-[13px] tracking-[0.3em] uppercase text-white/30 mb-4 font-mono">Manual search</div>
-        <h2 className="text-4xl md:text-5xl leading-[1.02] mb-3 font-display tracking-tight"><span className="italic">Type what you can read</span></h2>
-        <p className="text-white/35 text-sm font-mono">Fill in any field (artist, release title, or catalogue number) and we'll search Discogs.</p>
+        <div className="text-[13px] tracking-[0.3em] uppercase text-white/30 mb-4 font-mono">{t('manual.eyebrow')}</div>
+        <h2 className="text-4xl md:text-5xl leading-[1.02] mb-3 font-display tracking-tight"><span className="italic">{t('manual.title')}</span></h2>
+        <p className="text-white/35 text-sm font-mono">{t('manual.body')}</p>
       </div>
 
       <form onSubmit={runSearch} className="flex flex-col gap-3 mb-8">
         <div className="flex flex-col gap-1.5">
-          <label className="text-[12px] tracking-[0.2em] uppercase text-white/35 font-mono">Artist</label>
-          <input value={artist} onChange={(e) => setArtist(e.target.value)} placeholder="e.g. Nelly Furtado" autoFocus
+          <label className="text-[12px] tracking-[0.2em] uppercase text-white/35 font-mono">{t('sort.artist')}</label>
+          <input value={artist} onChange={(e) => setArtist(e.target.value)} placeholder={t('manual.egArtist')} autoFocus
             className="w-full rounded-full px-4 py-2.5 text-[15px] font-mono text-white/75 placeholder-white/25 outline-none transition-all" style={fieldStyle} />
         </div>
         <div className="flex flex-col gap-1.5">
-          <label className="text-[12px] tracking-[0.2em] uppercase text-white/35 font-mono">Release / track title</label>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Only Human"
+          <label className="text-[12px] tracking-[0.2em] uppercase text-white/35 font-mono">{t('manual.titleLabel')}</label>
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('manual.egTitle')}
             className="w-full rounded-full px-4 py-2.5 text-[15px] font-mono text-white/75 placeholder-white/25 outline-none transition-all" style={fieldStyle} />
         </div>
         <div className="flex flex-col gap-1.5">
-          <label className="text-[12px] tracking-[0.2em] uppercase text-white/35 font-mono">Catalogue number <span className="text-white/20">(optional)</span></label>
-          <input value={catno} onChange={(e) => setCatno(e.target.value)} placeholder="e.g. RACCIDENT 004"
+          <label className="text-[12px] tracking-[0.2em] uppercase text-white/35 font-mono">{t('manual.catno')} <span className="text-white/20">{t('common.optional')}</span></label>
+          <input value={catno} onChange={(e) => setCatno(e.target.value)} placeholder={t('manual.egCatno')}
             {...CODE_INPUT_PROPS}
             className="w-full rounded-full px-4 py-2.5 text-[15px] font-mono text-white/75 placeholder-white/25 outline-none transition-all" style={fieldStyle} />
         </div>
@@ -5922,8 +5867,8 @@ function ManualSearchView({ initial, accentRGB, onPick, onCancel, priorSearch, o
             Kingdom" instead of "UK" narrows the search to nothing. Still a
             free text field: a country not on the list is still searchable. */}
         <div className="flex flex-col gap-1.5">
-          <label className="text-[12px] tracking-[0.2em] uppercase text-white/35 font-mono">Country <span className="text-white/20">(optional)</span></label>
-          <input value={country} onChange={(e) => setCountry(e.target.value)} placeholder="e.g. UK"
+          <label className="text-[12px] tracking-[0.2em] uppercase text-white/35 font-mono">{t('list.country')} <span className="text-white/20">{t('common.optional')}</span></label>
+          <input value={country} onChange={(e) => setCountry(e.target.value)} placeholder={t('manual.egCountry')}
             list="vv-discogs-countries" autoComplete="off"
             className="w-full rounded-full px-4 py-2.5 text-[15px] font-mono text-white/75 placeholder-white/25 outline-none transition-all" style={fieldStyle} />
           <datalist id="vv-discogs-countries">
@@ -5933,12 +5878,12 @@ function ManualSearchView({ initial, accentRGB, onPick, onCancel, priorSearch, o
         <div className="flex items-center gap-3 mt-2">
           <button type="submit" disabled={!canSearch || loading}
             className="vv-search-btn inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-[14px] tracking-[0.1em] uppercase font-mono transition-all disabled:opacity-40">
-            <MagnifyingGlass size={14} weight="bold" />{loading ? "Searching..." : "Search Discogs"}
+            <MagnifyingGlass size={14} weight="bold" />{loading ? t('common.searching') : t('rec.searchDiscogs')}
           </button>
           <button type="button" onClick={onCancel}
             className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-[14px] tracking-[0.1em] uppercase font-mono transition-colors"
             style={{ background: 'transparent', border: '1px solid rgba(var(--fg),0.14)', color: 'rgba(var(--fg),0.55)', cursor: 'pointer' }}>
-            Cancel
+            {t('common.cancel')}
           </button>
         </div>
       </form>
@@ -5946,12 +5891,12 @@ function ManualSearchView({ initial, accentRGB, onPick, onCancel, priorSearch, o
       {error && <p className="text-[14px] font-mono text-red-300/80 mb-6">{error}</p>}
 
       {results && results.length === 0 && !loading && (
-        <p className="text-[14px] font-mono text-white/35">No matches found. Try fewer words, a different spelling, or just the catalogue number.</p>
+        <p className="text-[14px] font-mono text-white/35">{t('manual.none')}</p>
       )}
 
       {results && results.length > 0 && (
         <>
-          <div className="text-[13px] tracking-[0.2em] uppercase text-white/30 mb-4 font-mono">{results.length} match{results.length !== 1 ? "es" : ""} found. Pick the right one</div>
+          <div className="text-[13px] tracking-[0.2em] uppercase text-white/30 mb-4 font-mono">{t('manual.found', { count: results.length })}</div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {results.map((candidate, i) => (
               <CandidateCard key={candidate.id} candidate={candidate} index={i} accentRGB={accentRGB} onPick={onPick} />
@@ -6067,7 +6012,7 @@ function SplashScreen() {
           animation: 'splashFadeUp 0.9s ease-out 0.55s both',
         }}
       >
-        Your vinyl, sorted
+        {t('home.tagline')}
       </div>
       <img
         src={clip.src}
@@ -6091,7 +6036,7 @@ function SplashScreen() {
         }}
       >
         <div className="w-3 h-3 rounded-full border-2 animate-spin" style={{ borderColor: 'rgba(0,0,0,0.15)', borderTopColor: 'rgba(0,0,0,0.65)' }} />
-        <span className="font-mono text-[11px] tracking-[0.22em] uppercase" style={{ color: 'rgba(0,0,0,0.75)' }}>Connecting...</span>
+        <span className="font-mono text-[11px] tracking-[0.22em] uppercase" style={{ color: 'rgba(0,0,0,0.75)' }}>{t('splash.connecting')}</span>
       </div>
     </div>
   );
@@ -6118,12 +6063,12 @@ function PredictiveSearch({ value, onChange, collection, accentRGB }) {
     };
     // Artists and titles first (most likely search targets), then label/catno
     for (const r of collection) {
-      add("Artist", r.artist);
-      add("Title", r.title);
+      add(t('sort.artist'), r.artist);
+      add(t('sort.title'), r.title);
     }
     for (const r of collection) {
-      if (r.label) add("Label", r.label);
-      if (r.catalogNumber) add("Cat #", r.catalogNumber);
+      if (r.label) add(t('rec.label'), r.label);
+      if (r.catalogNumber) add(t('rec.cat'), r.catalogNumber);
     }
     // Starts-with matches bubble to top
     results.sort((a, b) => {
@@ -6156,7 +6101,7 @@ function PredictiveSearch({ value, onChange, collection, accentRGB }) {
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={handleKey}
-        placeholder="Search artist, title, label, cat #..."
+        placeholder={t('coll.searchPh')}
         className="w-full rounded-full pl-8 pr-4 py-2 text-[15px] font-mono text-white/65 placeholder-white/30 outline-none transition-all"
         style={{ background: "rgba(var(--fg),0.04)", border: open && suggestions.length > 0 ? `1px solid rgba(${accentRGB},0.3)` : "1px solid rgba(var(--fg),0.08)" }}
       />
@@ -6213,24 +6158,24 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
   const allTracks = useMemo(() => {
     const out = [];
     for (const rec of collection) {
-      (rec.tracklist || []).forEach((t, i) => {
-        if (!t || (!t.title && !t.position)) return;
+      (rec.tracklist || []).forEach((tk, i) => {
+        if (!tk || (!tk.title && !tk.position)) return;
         out.push({
           uid: `${rec.id}:${i}`,
           recordId: rec.id,
           trackIndex: i,
           // The track's own artist on a compilation, where the record artist
           // is only "Various" and would label every row identically.
-          artist: t.artist || rec.artist || '',
+          artist: tk.artist || rec.artist || '',
           recordTitle: rec.title || '',
           coverUrl: rec.coverUrl || null,
-          title: t.title || `Track ${i + 1}`,
-          position: t.position || '',
-          bpm: typeof t.bpm === 'number' ? t.bpm : null,
-          bpmConfidence: t.bpmConfidence || null,
-          key: t.key || null,
-          previewUrl: t.previewUrl || null,
-          duration: t.duration || null,
+          title: tk.title || `Track ${i + 1}`,
+          position: tk.position || '',
+          bpm: typeof tk.bpm === 'number' ? tk.bpm : null,
+          bpmConfidence: tk.bpmConfidence || null,
+          key: tk.key || null,
+          previewUrl: tk.previewUrl || null,
+          duration: tk.duration || null,
           crates: rec.crates || [],
         });
       });
@@ -6242,7 +6187,7 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
   const persistBpm = useCallback((recordId, trackIndex, bpm, source = 'waveform') => {
     const rec = collectionRef.current.find(r => r.id === recordId);
     if (!rec) return;
-    const next = (rec.tracklist || []).map((t, i) => i === trackIndex ? { ...t, bpm, bpmSource: source } : t);
+    const next = (rec.tracklist || []).map((tk, i) => i === trackIndex ? { ...tk, bpm, bpmSource: source } : tk);
     onUpdate?.(recordId, { tracklist: next });
   }, [onUpdate]);
 
@@ -6261,12 +6206,12 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
         for (const rec of collectionRef.current) {
           const tl = rec.tracklist || [];
           for (let i = 0; i < tl.length; i++) {
-            const t = tl[i];
-            if (t?.previewUrl && t.bpm == null && !triedRef.current.has(t.previewUrl)) {
+            const tk = tl[i];
+            if (tk?.previewUrl && tk.bpm == null && !triedRef.current.has(tk.previewUrl)) {
               return {
-                recordId: rec.id, trackIndex: i, previewUrl: t.previewUrl,
+                recordId: rec.id, trackIndex: i, previewUrl: tk.previewUrl,
                 genres: rec.genres || [], artist: rec.artist || '',
-                title: t.title || '', duration: t.duration || null, year: rec.year || null,
+                title: tk.title || '', duration: tk.duration || null, year: rec.year || null,
               };
             }
           }
@@ -6336,7 +6281,7 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
   };
 
   // Data-driven default slider bounds (snap out to nearest bucket).
-  const analyzedBpms = useMemo(() => allTracks.map(t => t.bpm).filter(b => b != null), [allTracks]);
+  const analyzedBpms = useMemo(() => allTracks.map(tk => tk.bpm).filter(b => b != null), [allTracks]);
   const dataLo = analyzedBpms.length ? Math.max(BPM_SLIDER_MIN, Math.floor(Math.min(...analyzedBpms) / BPM_BUCKET) * BPM_BUCKET) : 110;
   const dataHi = analyzedBpms.length ? Math.min(BPM_SLIDER_MAX, Math.ceil(Math.max(...analyzedBpms) / BPM_BUCKET) * BPM_BUCKET) : 150;
   const selMin = range ? range[0] : dataLo;
@@ -6345,27 +6290,27 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
   const allCrates = useMemo(() => [...new Set(collection.flatMap(r => r.crates || []))].sort(), [collection]);
   const crateTrackCounts = useMemo(() => {
     const counts = {};
-    for (const t of allTracks) for (const c of t.crates) counts[c] = (counts[c] || 0) + 1;
+    for (const tk of allTracks) for (const c of tk.crates) counts[c] = (counts[c] || 0) + 1;
     return counts;
   }, [allTracks]);
 
   const q = search.trim().toLowerCase();
-  const matchesSearch = (t) =>
-    !q || t.artist.toLowerCase().includes(q) || t.title.toLowerCase().includes(q) || t.recordTitle.toLowerCase().includes(q);
-  const matchesCrate = (t) => !crateFilter || t.crates.includes(crateFilter);
+  const matchesSearch = (tk) =>
+    !q || tk.artist.toLowerCase().includes(q) || tk.title.toLowerCase().includes(q) || tk.recordTitle.toLowerCase().includes(q);
+  const matchesCrate = (tk) => !crateFilter || tk.crates.includes(crateFilter);
 
   const analyzed = useMemo(
-    () => allTracks.filter(t => t.bpm != null && matchesSearch(t) && matchesCrate(t)).sort((a, b) => a.bpm - b.bpm || a.artist.localeCompare(b.artist)),
+    () => allTracks.filter(tk => tk.bpm != null && matchesSearch(tk) && matchesCrate(tk)).sort((a, b) => a.bpm - b.bpm || a.artist.localeCompare(b.artist)),
     [allTracks, q, crateFilter],
   );
-  const visible = analyzed.filter(t => t.bpm >= selMin && t.bpm <= selMax);
-  const unanalyzed = useMemo(() => allTracks.filter(t => t.bpm == null && matchesSearch(t) && matchesCrate(t)), [allTracks, q, crateFilter]);
+  const visible = analyzed.filter(tk => tk.bpm >= selMin && tk.bpm <= selMax);
+  const unanalyzed = useMemo(() => allTracks.filter(tk => tk.bpm == null && matchesSearch(tk) && matchesCrate(tk)), [allTracks, q, crateFilter]);
 
   // Histogram: counts per 5-BPM bucket across the slider range.
   const histogram = useMemo(() => {
     const buckets = {};
-    for (const t of analyzed) {
-      const b = Math.floor(t.bpm / BPM_BUCKET) * BPM_BUCKET;
+    for (const tk of analyzed) {
+      const b = Math.floor(tk.bpm / BPM_BUCKET) * BPM_BUCKET;
       buckets[b] = (buckets[b] || 0) + 1;
     }
     const bars = [];
@@ -6380,7 +6325,7 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
     return (
       <div className="px-5 md:px-10 py-20 text-center">
         <MusicNotes size={32} weight="thin" className="mx-auto mb-3 opacity-30" />
-        <div className="text-white/40 text-sm font-mono">No tracks yet. Scan some records to build your track pool.</div>
+        <div className="text-white/40 text-sm font-mono">{t('tracks.empty')}</div>
       </div>
     );
   }
@@ -6388,8 +6333,8 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
   // Render the analyzed list with a small divider whenever the 5-BPM band changes.
   const rows = [];
   let lastBand = null;
-  for (const t of visible) {
-    const band = Math.floor(t.bpm / BPM_BUCKET) * BPM_BUCKET;
+  for (const tk of visible) {
+    const band = Math.floor(tk.bpm / BPM_BUCKET) * BPM_BUCKET;
     if (band !== lastBand) {
       lastBand = band;
       const count = visible.filter(x => Math.floor(x.bpm / BPM_BUCKET) * BPM_BUCKET === band).length;
@@ -6400,7 +6345,7 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
         </div>
       );
     }
-    rows.push(<TrackBpmRow key={t.uid} t={t} accentRGB={accentRGB} playing={playing} onPlay={play} detecting={detecting.has(t.previewUrl)} />);
+    rows.push(<TrackBpmRow key={tk.uid} t={tk} accentRGB={accentRGB} playing={playing} onPlay={play} detecting={detecting.has(tk.previewUrl)} />);
   }
 
   return (
@@ -6409,7 +6354,7 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
       <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
         <div className="flex items-center gap-2">
           <Waveform size={20} weight="duotone" style={{ color: `rgb(${accentRGB})` }} />
-          <h2 className="text-[15px] tracking-[0.18em] uppercase font-mono text-white/70">Tracks by BPM</h2>
+          <h2 className="text-[15px] tracking-[0.18em] uppercase font-mono text-white/70">{t('tracks.title')}</h2>
         </div>
         <div className="text-[12px] tracking-[0.12em] uppercase font-mono text-white/35">
           {analyzed.length} analyzed · {unanalyzed.length} pending
@@ -6423,7 +6368,7 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="Filter by artist, track, or release"
+          placeholder={t('tracks.filterPh')}
           className="w-full pl-9 pr-3 py-2.5 rounded-xl text-[14px] font-mono outline-none"
           style={{ background: 'rgba(var(--fg),0.04)', border: '1px solid rgba(var(--fg),0.08)', color: 'rgba(var(--fg),0.85)' }}
         />
@@ -6434,7 +6379,7 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
         <div className="flex items-center justify-between mb-2">
           <span className="text-[13px] font-mono text-white/60">{selMin}–{selMax} BPM</span>
           {range && (
-            <button onClick={() => setRange(null)} className="text-[11px] tracking-[0.14em] uppercase font-mono text-white/40 hover:text-white/70 transition-colors">Reset</button>
+            <button onClick={() => setRange(null)} className="text-[11px] tracking-[0.14em] uppercase font-mono text-white/40 hover:text-white/70 transition-colors">{t('common.reset')}</button>
           )}
         </div>
 
@@ -6505,7 +6450,7 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-[11px] tracking-[0.12em] uppercase font-mono transition-all"
               style={{ background: 'rgba(var(--fg),0.025)', border: '1px solid rgba(var(--fg),0.08)', color: 'rgba(var(--fg),0.50)' }}>
               <Stack size={13} className="opacity-60" />
-              <span>Filter by crate</span>
+              <span>{t('coll.filterCrate')}</span>
               <CaretDown size={11} className="opacity-50" style={{ transform: crateMenuOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.18s' }} />
             </button>
           )}
@@ -6538,8 +6483,8 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
       {visible.length === 0 ? (
         <div className="text-center py-10 text-white/35 text-sm font-mono">
           {analyzed.length === 0
-            ? (crateFilter ? `No analyzed tracks in crate "${crateFilter}".` : 'No analyzed tracks yet — detection runs automatically for tracks with previews.')
-            : 'No tracks in this BPM range.'}
+            ? (crateFilter ? t('tracks.noneCrate', { crate: crateFilter }) : t('tracks.noneYet'))
+            : t('tracks.noneRange')}
         </div>
       ) : (
         <div className="flex flex-col">{rows}</div>
@@ -6554,8 +6499,8 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
           </button>
           {showUnanalyzed && (
             <div className="flex flex-col mt-1">
-              {unanalyzed.map(t => (
-                <TrackBpmRow key={t.uid} t={t} accentRGB={accentRGB} playing={playing} onPlay={play} detecting={detecting.has(t.previewUrl)} />
+              {unanalyzed.map(tk => (
+                <TrackBpmRow key={tk.uid} t={tk} accentRGB={accentRGB} playing={playing} onPlay={play} detecting={detecting.has(tk.previewUrl)} />
               ))}
             </div>
           )}
@@ -6566,45 +6511,45 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
   );
 }
 
-function TrackBpmRow({ t, accentRGB, playing, onPlay, detecting }) {
-  const isPlaying = t.previewUrl && playing === t.previewUrl;
+function TrackBpmRow({ t: trk, accentRGB, playing, onPlay, detecting }) {
+  const isPlaying = trk.previewUrl && playing === trk.previewUrl;
   return (
     <div className="flex items-center gap-3 px-2 py-2 rounded-xl transition-all hover:bg-white/[0.03]" style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 56px' }}>
       {/* Cover */}
       <div className="w-11 h-11 rounded-md overflow-hidden shrink-0" style={{ background: `rgba(${accentRGB},0.08)` }}>
-        {t.coverUrl
-          ? <img src={t.coverUrl} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
+        {trk.coverUrl
+          ? <img src={trk.coverUrl} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
           : <div className="w-full h-full flex items-center justify-center"><VinylRecord size={16} weight="thin" className="opacity-25" /></div>}
       </div>
 
       {/* Title + artist */}
       <div className="min-w-0 flex-1">
-        <div className="text-[15px] truncate font-display text-white/85">{t.title}</div>
-        <div className="text-[12px] truncate font-mono text-white/45">{t.artist}{t.recordTitle ? ` · ${t.recordTitle}` : ''}</div>
+        <div className="text-[15px] truncate font-display text-white/85">{trk.title}</div>
+        <div className="text-[12px] truncate font-mono text-white/45">{trk.artist}{trk.recordTitle ? ` · ${trk.recordTitle}` : ''}</div>
       </div>
 
       {/* BPM */}
       <div className="text-right shrink-0 w-[52px]">
-        {t.bpm != null ? (
-          <><span className={`text-[19px] font-display tabular-nums${t.bpmConfidence === 'low' ? ' opacity-50' : ''}`} style={{ color: `rgb(${accentRGB})` }} title={t.bpmConfidence === 'low' ? 'Sources disagree on this tempo' : undefined}>{t.bpm}</span><span className="text-[9px] block tracking-[0.14em] uppercase font-mono text-white/30 -mt-0.5">bpm</span></>
+        {trk.bpm != null ? (
+          <><span className={`text-[19px] font-display tabular-nums${trk.bpmConfidence === 'low' ? ' opacity-50' : ''}`} style={{ color: `rgb(${accentRGB})` }} title={trk.bpmConfidence === 'low' ? t('tracks.disagree') : undefined}>{trk.bpm}</span><span className="text-[9px] block tracking-[0.14em] uppercase font-mono text-white/30 -mt-0.5">bpm</span></>
         ) : detecting ? (
           <div className="w-3.5 h-3.5 ml-auto rounded-full border border-t-transparent animate-spin" style={{ borderColor: `rgba(${accentRGB},0.4)`, borderTopColor: 'transparent' }} />
         ) : (
-          <span className="text-[11px] font-mono text-white/25">{t.previewUrl ? '–' : 'no audio'}</span>
+          <span className="text-[11px] font-mono text-white/25">{trk.previewUrl ? '–' : t('tracks.noAudio')}</span>
         )}
       </div>
 
       {/* Play */}
       {/* The EQ hangs in the gap left of the button, so the BPM column keeps
           its alignment with the rows that are not playing. */}
-      {t.previewUrl ? (
+      {trk.previewUrl ? (
         <div className="relative shrink-0 flex">
           {isPlaying && (
             <span className="absolute flex" style={{ right: 'calc(100% + 3px)', top: '50%', transform: 'translateY(-50%)' }}>
               <EqBars color={`rgb(${accentRGB})`} />
             </span>
           )}
-          <button onClick={() => onPlay(t.previewUrl)} className="rounded-full flex items-center justify-center transition-all shrink-0" style={{ width: 30, height: 30, background: isPlaying ? `rgba(${accentRGB},0.18)` : 'transparent', border: isPlaying ? `1px solid rgba(${accentRGB},0.35)` : '1px solid rgba(var(--fg),0.13)', color: isPlaying ? `rgb(${accentRGB})` : 'rgba(var(--fg),0.5)' }}>
+          <button onClick={() => onPlay(trk.previewUrl)} className="rounded-full flex items-center justify-center transition-all shrink-0" style={{ width: 30, height: 30, background: isPlaying ? `rgba(${accentRGB},0.18)` : 'transparent', border: isPlaying ? `1px solid rgba(${accentRGB},0.35)` : '1px solid rgba(var(--fg),0.13)', color: isPlaying ? `rgb(${accentRGB})` : 'rgba(var(--fg),0.5)' }}>
             {isPlaying ? <Pause size={11} weight="fill" /> : <Play size={11} weight="fill" />}
           </button>
         </div>
@@ -6666,30 +6611,30 @@ function ConfidenceBadge({ confidence, identified, accentRGB }) {
     <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[13px] tracking-[0.2em] uppercase font-mono"
       style={{ border: `1px solid ${isOk ? `rgba(${accentRGB},0.28)` : "rgba(240,190,80,0.28)"}`, color: isOk ? `rgb(${accentRGB})` : "rgb(240,190,80)", background: "rgba(var(--fg),0.015)" }}>
       <span className="w-1.5 h-1.5 rounded-full" style={{ background: isOk ? `rgb(${accentRGB})` : "rgb(240,190,80)" }} />
-      {isOk ? "Identified" : "Unverified"}
+      {isOk ? t('stats.identified') : t('conf.unverified')}
       {isOk && confidence && <span className="text-white/30">· {confidence}</span>}
     </div>
   );
 }
 
 function ErrorView({ message, onReset, onManual, onSignOut }) {
-  const sessionExpired = /session expired/i.test(message || "");
+  const sessionExpired = message === t('err.session') || /session expired/i.test(message || "");
   if (sessionExpired) {
     return (
       <div className="pt-20 flex flex-col items-center text-center max-w-sm mx-auto">
         <div className="w-14 h-14 rounded-2xl flex items-center justify-center mb-5" style={{ background: "rgba(202,254,4,0.08)", border: "1px solid rgba(202,254,4,0.25)" }}>
           <SignOut size={22} weight="light" style={{ color: "#cafe04" }} />
         </div>
-        <h2 className="text-2xl mb-2 font-display"><span className="italic">Session</span> expired</h2>
-        <p className="text-white/35 text-sm mb-6 break-words leading-relaxed">Your login needs a refresh. Sign out below, then sign straight back in.</p>
+        <h2 className="text-2xl mb-2 font-display">{t('errv.sessionA')}<span className="italic">{t('errv.sessionB')}</span>{t('errv.sessionC')}</h2>
+        <p className="text-white/35 text-sm mb-6 break-words leading-relaxed">{t('errv.sessionBody')}</p>
         <p className="text-white/50 text-sm mb-6 break-words leading-relaxed" style={{ background: 'rgba(202,254,4,0.08)', border: '1px solid rgba(202,254,4,0.25)', borderRadius: 12, padding: '10px 14px' }}>
-          Everything you have scanned is already saved on this device. The collection may look empty for a second while you sign back in, then it all comes back.
+          {t('errv.sessionSafe')}
         </p>
         <div className="flex items-center gap-2.5 flex-wrap justify-center">
           <button onClick={onSignOut} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-mono font-semibold transition-all hover:opacity-85" style={{ background: "#cafe04", color: "#08080c", border: "none" }}>
-            <SignOut size={13} weight="bold" />Sign out now
+            <SignOut size={13} weight="bold" />{t('batch.signOutNow')}
           </button>
-          <button onClick={onReset} className="px-5 py-2.5 rounded-full text-sm font-mono transition-all" style={{ border: "1px solid rgba(var(--fg),0.12)", color: "rgba(var(--fg),0.55)", background: "rgba(var(--fg),0.03)" }}>Not now</button>
+          <button onClick={onReset} className="px-5 py-2.5 rounded-full text-sm font-mono transition-all" style={{ border: "1px solid rgba(var(--fg),0.12)", color: "rgba(var(--fg),0.55)", background: "rgba(var(--fg),0.03)" }}>{t('common.notNow')}</button>
         </div>
       </div>
     );
@@ -6699,13 +6644,13 @@ function ErrorView({ message, onReset, onManual, onSignOut }) {
       <div className="w-14 h-14 rounded-2xl flex items-center justify-center mb-5" style={{ background: "rgba(220,80,80,0.08)", border: "1px solid rgba(220,80,80,0.22)" }}>
         <X size={22} weight="light" className="text-red-300/70" />
       </div>
-      <h2 className="text-2xl mb-2 font-display"><span className="italic">Couldn't read</span> that one</h2>
+      <h2 className="text-2xl mb-2 font-display">{t('errv.readA')}<span className="italic">{t('errv.readB')}</span>{t('errv.readC')}</h2>
       <p className="text-white/35 text-sm mb-6 break-words leading-relaxed">{message}</p>
       <div className="flex items-center gap-2.5 flex-wrap justify-center">
-        <button onClick={onReset} className="px-5 py-2.5 rounded-full text-sm font-mono transition-all" style={{ border: "1px solid rgba(var(--fg),0.12)", color: "rgba(var(--fg),0.55)", background: "rgba(var(--fg),0.03)" }}>Try again</button>
+        <button onClick={onReset} className="px-5 py-2.5 rounded-full text-sm font-mono transition-all" style={{ border: "1px solid rgba(var(--fg),0.12)", color: "rgba(var(--fg),0.55)", background: "rgba(var(--fg),0.03)" }}>{t('common.tryAgain')}</button>
         {onManual && (
           <button onClick={onManual} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-mono transition-all" style={{ border: `1px solid rgba(var(--fg),0.12)`, color: "rgba(var(--fg),0.7)", background: "rgba(var(--fg),0.06)" }}>
-            <MagnifyingGlass size={13} />Enter details manually
+            <MagnifyingGlass size={13} />{t('errv.manual')}
           </button>
         )}
       </div>
@@ -6757,7 +6702,7 @@ function ExploreView({ collection, accentRGB, onSelectRecord }) {
   if (tagEntries.length === 0) {
     return (
       <div className="py-20 text-center text-white/25 text-sm font-mono">
-        No tags yet. Scan records to populate the explore view.
+        {t('explore.empty')}
       </div>
     );
   }
@@ -6767,11 +6712,11 @@ function ExploreView({ collection, accentRGB, onSelectRecord }) {
     return (
       <div style={{ animation: "fadeUp 0.22s ease-out" }}>
         <button onClick={() => setSelectedTag(null)} className="inline-flex items-center gap-2 mb-6 text-[14px] font-mono text-white/35 hover:text-white/65 transition-colors">
-          <CaretLeft size={12} />All tags
+          <CaretLeft size={12} />{t('explore.all')}
         </button>
         <div className="mb-5">
           <h3 className="text-2xl font-display mb-0.5">{selectedTag}</h3>
-          <div className="text-[14px] font-mono text-white/30">{records.length} record{records.length !== 1 ? "s" : ""}</div>
+          <div className="text-[14px] font-mono text-white/30">{t('explore.n', { count: records.length })}</div>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
           {records.map((record) => (
@@ -6850,7 +6795,7 @@ function CameraModal({ onCapture, onBarcode, onClose }) {
         try { await v.play(); } catch { /* play() can reject on iOS; frames still arrive */ }
         if (mounted) setReady(true);
       } catch (err) {
-        if (mounted) setError(err.name === 'NotAllowedError' ? 'Camera permission denied' : (err.message || 'Camera unavailable'));
+        if (mounted) setError(err.name === 'NotAllowedError' ? 'Camera permission denied' : (err.message || t('cam.unavailable')));
       }
     };
 
@@ -7027,7 +6972,7 @@ function CameraModal({ onCapture, onBarcode, onClose }) {
           Pushed below env(safe-area-inset-top) because this modal is a bare
           fixed overlay with no header of its own, so at a flat 16px it sat
           under the notch / Dynamic Island on phones that have one. */}
-      <button onClick={onClose} aria-label="Close camera"
+      <button onClick={onClose} aria-label={t('cam.close')}
         className="absolute right-4 z-30 w-10 h-10 rounded-full flex items-center justify-center transition-all active:scale-95"
         style={{
           top: 'calc(env(safe-area-inset-top, 0px) + 18px)',
@@ -7053,7 +6998,7 @@ function CameraModal({ onCapture, onBarcode, onClose }) {
           <div className="text-white/50 text-sm font-mono flex flex-col items-center gap-3">
             <div className="w-8 h-8 rounded-full border-2 animate-spin"
               style={{ borderColor: 'rgba(var(--fg),0.2)', borderTopColor: 'rgba(var(--fg),0.7)' }} />
-            Starting camera...
+            {t('cam.starting')}
           </div>
         )}
 
@@ -7066,10 +7011,10 @@ function CameraModal({ onCapture, onBarcode, onClose }) {
             </div>
 
             <div>
-              <p className="text-white/80 text-base font-display mb-1">Camera access blocked</p>
+              <p className="text-white/80 text-base font-display mb-1">{t('cam.blocked')}</p>
               <p className="text-white/40 text-sm font-mono leading-relaxed">
                 {error === 'Camera permission denied'
-                  ? 'Your browser blocked camera access. Enable it in site settings, then try again.'
+                  ? t('cam.blockedBody')
                   : error}
               </p>
             </div>
@@ -7077,16 +7022,16 @@ function CameraModal({ onCapture, onBarcode, onClose }) {
             {/* How to fix — browser-specific hint */}
             <div className="w-full rounded-xl px-4 py-3 text-left text-[15px] font-mono text-white/35 leading-relaxed"
               style={{ background: 'rgba(var(--fg),0.04)', border: '1px solid rgba(var(--fg),0.08)' }}>
-              <p className="text-white/50 mb-1.5">To allow camera access:</p>
-              <p>1. Tap the lock / info icon in your browser address bar</p>
-              <p>2. Find <span className="text-white/60">Camera</span> and set it to <span className="text-white/60">Allow</span></p>
-              <p>3. Reload the page and try again</p>
+              <p className="text-white/50 mb-1.5">{t('cam.allowHow')}</p>
+              <p>1. {t('cam.allow1')}</p>
+              <p>2. {t('cam.allow2a')} <span className="text-white/60">{t('cam.camera')}</span> {t('cam.allow2b')} <span className="text-white/60">{t('cam.allow')}</span></p>
+              <p>3. {t('cam.allow3')}</p>
             </div>
 
             {/* Fallback: choose from library */}
             <label className="px-5 py-2.5 rounded-full text-sm font-mono text-white/70 cursor-pointer transition-all hover:text-white/90"
               style={{ border: '1px solid rgba(var(--fg),0.2)', background: 'rgba(var(--fg),0.06)' }}>
-              Choose photo from library instead
+              {t('cam.library')}
               <input type="file" accept="image/*" className="hidden"
                 onChange={e => { const f = e.target.files?.[0]; if (f) onCapture(f); }} />
             </label>
@@ -7151,7 +7096,7 @@ function CameraModal({ onCapture, onBarcode, onClose }) {
         <div className="absolute bottom-8 left-0 right-0 flex flex-col items-center gap-3 z-10">
           {/* Label / Sleeve / Barcode viewfinder toggle */}
           <div className="flex rounded-full p-1" style={{ background: 'rgba(0,0,0,0.55)', border: '1px solid rgba(255,255,255,0.15)' }}>
-            {[['label', 'Label'], ['sleeve', 'Sleeve'], ['barcode', 'Barcode']].map(([m, txt]) => (
+            {[['label', t('rec.label')], ['sleeve', t('cam.sleeve')], ['barcode', t('cam.barcode')]].map(([m, txt]) => (
               <button key={m} onClick={() => switchMode(m)}
                 className="px-3.5 py-1.5 rounded-full text-[12px] font-mono uppercase tracking-[0.1em] transition-all"
                 style={scanMode === m
@@ -7162,21 +7107,21 @@ function CameraModal({ onCapture, onBarcode, onClose }) {
             ))}
           </div>
           <p className="text-[13px] tracking-[0.2em] uppercase font-mono px-6 text-center" style={{ color: 'rgba(202,254,4,0.85)' }}>
-            {scanMode === 'label' ? 'Centre the label in the circle'
-              : scanMode === 'barcode' ? (barcodeLocked ? 'Got it, looking it up' : 'Hold the barcode in the box')
-              : 'Align sleeve inside corners'}
+            {scanMode === 'label' ? t('cam.hintLabel')
+              : scanMode === 'barcode' ? (barcodeLocked ? t('cam.gotIt') : t('cam.hintBarcode'))
+              : t('cam.hintSleeve')}
           </p>
           <p className="text-[11px] font-mono text-white/40 px-6 text-center -mt-1.5">
             {scanMode === 'label'
-              ? 'The catalogue number is the key detail'
+              ? t('cam.subLabel')
               : scanMode === 'barcode'
-              ? 'Reads by itself, no need to press the button'
-              : 'Front or back -- catalogue number and spine text help most'}
+              ? t('cam.subBarcode')
+              : t('cam.subSleeve')}
           </p>
           {/* Always white on black, never themed: the viewfinder behind it is a
               dark video feed whatever the app theme is, so a --fg background
               turned the shutter near-black and invisible in light mode. */}
-          <button onClick={capture} aria-label="Take photo"
+          <button onClick={capture} aria-label={t('cam.take')}
             className="w-16 h-16 rounded-full flex items-center justify-center transition-all active:scale-95"
             style={{ background: '#ffffff', border: '3px solid rgba(255,255,255,0.5)', boxShadow: '0 0 0 4px rgba(255,255,255,0.18)' }}>
             <Camera size={24} style={{ color: '#08080c' }} weight="bold" />
@@ -7191,9 +7136,9 @@ function CameraModal({ onCapture, onBarcode, onClose }) {
 
 function truncateLabelText(ctx, text, maxWidth) {
   if (ctx.measureText(text).width <= maxWidth) return text;
-  let t = text;
-  while (t.length > 0 && ctx.measureText(t + '...').width > maxWidth) t = t.slice(0, -1);
-  return t + '...';
+  let tk = text;
+  while (tk.length > 0 && ctx.measureText(tk + '...').width > maxWidth) tk = tk.slice(0, -1);
+  return tk + '...';
 }
 
 function drawLabel(ctx, record, W, H, accentRGB) {
@@ -7329,19 +7274,19 @@ function BatchLabelModal({ records, accentRGB, onClose }) {
 
         <div className="flex items-center justify-between px-6 pt-6 pb-4 shrink-0">
           <div>
-            <div className="text-[13px] tracking-[0.3em] uppercase font-mono text-white/35">Batch Labels</div>
-            <div className="text-white/60 text-sm font-mono mt-0.5">{records.length} record{records.length !== 1 ? 's' : ''}</div>
+            <div className="text-[13px] tracking-[0.3em] uppercase font-mono text-white/35">{t('labels.batch')}</div>
+            <div className="text-white/60 text-sm font-mono mt-0.5">{t('explore.n', { count: records.length })}</div>
           </div>
           <div className="flex items-center gap-2">
             <button onClick={downloadAll}
               className="flex items-center gap-2 px-4 py-2 rounded-full text-[14px] font-mono transition-all"
               style={{ background: `rgba(${accentRGB},0.15)`, border: `1px solid rgba(${accentRGB},0.3)`, color: `rgb(${accentRGB})` }}>
-              <DownloadSimple size={13} />Download All
+              <DownloadSimple size={13} />{t('labels.downloadAll')}
             </button>
             <button onClick={printAll}
               className="flex items-center gap-2 px-4 py-2 rounded-full text-[14px] font-mono transition-all"
               style={{ border: '1px solid rgba(var(--fg),0.12)', color: 'rgba(var(--fg),0.5)', background: 'transparent' }}>
-              <Printer size={13} />Print
+              <Printer size={13} />{t('labels.print')}
             </button>
             <button onClick={onClose} className="w-8 h-8 rounded-full flex items-center justify-center transition-all"
               style={{ background: 'rgba(var(--fg),0.05)', border: '1px solid rgba(var(--fg),0.10)' }}>
@@ -7419,7 +7364,7 @@ function LabelModal({ record, accentRGB, onClose }) {
         </button>
 
         <div className="p-6 md:p-8">
-          <div className="text-[13px] tracking-[0.3em] uppercase font-mono text-white/35 mb-4">Sleeve Label</div>
+          <div className="text-[13px] tracking-[0.3em] uppercase font-mono text-white/35 mb-4">{t('labels.sleeve')}</div>
 
           <div className="w-full rounded-xl overflow-hidden mb-3" style={{ border: '1px solid rgba(var(--fg),0.07)', aspectRatio: '1000 / 640' }}>
             <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block' }} />
@@ -7433,29 +7378,29 @@ function LabelModal({ record, accentRGB, onClose }) {
             <button onClick={download}
               className="flex items-center gap-2 px-4 py-2.5 rounded-full text-[15px] font-mono transition-all"
               style={{ background: `rgba(${accentRGB},0.15)`, border: `1px solid rgba(${accentRGB},0.30)`, color: `rgb(${accentRGB})` }}>
-              <DownloadSimple size={14} />Download PNG
+              <DownloadSimple size={14} />{t('labels.png')}
             </button>
 
             {gelatoStatus === null && (
               <button onClick={orderGelato}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-full text-[15px] font-mono transition-all"
                 style={{ border: '1px solid rgba(var(--fg),0.12)', color: 'rgba(var(--fg),0.45)', background: 'transparent' }}>
-                <Printer size={14} />Order via Gelato
+                <Printer size={14} />{t('labels.gelato')}
               </button>
             )}
             {gelatoStatus === 'ordering' && (
               <div className="flex items-center gap-2 text-[14px] font-mono text-white/35">
                 <div className="w-3 h-3 rounded-full border animate-spin" style={{ borderColor: 'rgba(var(--fg),0.2)', borderTopColor: 'rgba(var(--fg),0.6)' }} />
-                Placing order...
+                {t('labels.placing')}
               </div>
             )}
             {gelatoStatus === 'success' && (
               <div className="flex items-center gap-2 text-[14px] font-mono" style={{ color: 'rgb(120,220,140)' }}>
-                <Check size={13} weight="bold" />Order placed
+                <Check size={13} weight="bold" />{t('labels.placed')}
               </div>
             )}
             {gelatoStatus === 'unavailable' && (
-              <div className="text-[14px] font-mono text-white/28">Gelato ordering coming soon.</div>
+              <div className="text-[14px] font-mono text-white/28">{t('labels.soon')}</div>
             )}
           </div>
         </div>
@@ -7474,30 +7419,32 @@ function LabelModal({ record, accentRGB, onClose }) {
 // caches -- the same reason SPLASH_V exists.
 const WALKTHROUGH_V = '2';
 
+// title and body are getters so they are read in the current language at
+// render time; this array is built at import, before the language loads.
 const WALKTHROUGH_STEPS = [
   {
     icon: Camera,
     clip: `/walkthrough/step-scan.webp?v=${WALKTHROUGH_V}`,
-    title: 'Scan the record',
-    body: 'Point the camera at the label, the sleeve or the barcode. It reads the catalogue number and finds your exact pressing, not just the album.',
+    get title() { return t('walk.scan.title'); },
+    get body() { return t('walk.scan.body'); },
   },
   {
     icon: Check,
     clip: `/walkthrough/step-confirm.webp?v=${WALKTHROUGH_V}`,
-    title: 'Check the pressing',
-    body: 'Wrong repress? Hit Re-identify and pick the right one. Tracklist, year and cover art come along with it.',
+    get title() { return t('walk.confirm.title'); },
+    get body() { return t('walk.confirm.body'); },
   },
   {
     icon: Stack,
     clip: `/walkthrough/step-file.webp?v=${WALKTHROUGH_V}`,
-    title: 'File it in crates',
-    body: 'Sort by hand or let Smart Crates group the collection for you. Browse as a carousel, a grid, or a sortable list you can export.',
+    get title() { return t('walk.file.title'); },
+    get body() { return t('walk.file.body'); },
   },
   {
     icon: MusicNotes,
     clip: `/walkthrough/step-play.webp?v=${WALKTHROUGH_V}`,
-    title: 'Play out',
-    body: 'Every track gets a BPM for building sets, and you can print sleeve labels for the records you are taking to the booth.',
+    get title() { return t('walk.play.title'); },
+    get body() { return t('walk.play.body'); },
   },
 ];
 
@@ -7602,7 +7549,7 @@ function WalkthroughCard({ index, steps = WALKTHROUGH_STEPS, onSelect, footer })
             {...(onSelect ? {
               type: 'button',
               onClick: () => onSelect(i),
-              'aria-label': `Step ${i + 1}: ${stepDef.title}`,
+              'aria-label': t('walk.stepAria', { n: i + 1, title: stepDef.title }),
               'aria-current': i === index ? 'true' : undefined,
             } : {})}
             className={`flex-1 rounded-full transition-all${onSelect ? ' cursor-pointer' : ''}`}

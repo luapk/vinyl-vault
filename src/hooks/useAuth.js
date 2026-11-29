@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase, isSupabaseEnabled } from '../lib/supabase';
 import { setSentryUser } from '../lib/sentry.js';
+import { t } from '../lib/i18n.js';
 
 // "admin" is a convenience alias for the real admin account.
 const ADMIN_EMAIL = 'admin@vault.local';
@@ -212,8 +213,8 @@ export function useAuth() {
       timeout(20000, 'Profile save timed out -- check your connection and try again.'),
     ]);
     if (error) {
-      if (error.code === '23505') throw new Error('That username is already taken.');
-      if (error.code === '23514') throw new Error('Username must be 3-20 characters: lowercase letters, numbers, underscores.');
+      if (error.code === '23505') throw new Error(t('acct.usernameTaken'));
+      if (error.code === '23514') throw new Error(t('acct.usernameRule'));
       throw error;
     }
     const fresh = await Promise.race([fetchProfile(user.id), timeout(12000, 'Could not reload profile.')]);

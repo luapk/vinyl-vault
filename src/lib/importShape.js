@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 // Is this file a list of releases, or a list of tracks?
 //
 // The incident: a 457-row upload where the columns were release, then track.
@@ -41,17 +42,17 @@ export function inspectImportShape(rows = []) {
 
   const reasons = [];
   if (positionShare >= POSITION_SHARE) {
-    reasons.push(`${Math.round(positionShare * 100)}% of the titles start with a side and position, like "B1."`);
+    reasons.push(t('shape.position', { pct: Math.round(positionShare * 100) }));
   }
   if (separatorShare >= SEPARATOR_SHARE) {
-    reasons.push(`${Math.round(separatorShare * 100)}% of the first column looks like a release, not an artist`);
+    reasons.push(t('shape.separator', { pct: Math.round(separatorShare * 100) }));
   }
   // On its own, an artist repeated across rows is just a collection with
   // several records by one name. Alongside either signal above it is the
   // giveaway: one release, one row per track.
   if (repeatRatio >= REPEAT_RATIO && !reasons.length
       && (positionShare >= WEAK_POSITION_SHARE || separatorShare >= WEAK_SEPARATOR_SHARE)) {
-    reasons.push(`each entry in the first column repeats about ${Math.round(repeatRatio)} times, one row per track`);
+    reasons.push(t('shape.repeat', { n: Math.round(repeatRatio) }));
   }
 
   const looksLikeTracklist = clean.length >= MIN_ROWS && reasons.length > 0;

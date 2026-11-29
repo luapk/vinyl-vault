@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { APP_NAME, SCRIPT } from '../lib/brand.js';
+import { t } from '../lib/i18n.js';
+import LanguageSelect from './LanguageSelect.jsx';
 
 // Matches the mode-switch link beneath it rather than inventing a third
 // treatment for the quietest line on the screen.
@@ -54,15 +56,15 @@ export default function AuthScreen({ onSignIn, onSignUp, onGoogle, loading: auth
       if (mode === 'signin') {
         await onSignIn(email, password);
       } else {
-        if (!email || !password) throw new Error('Email and password are required');
+        if (!email || !password) throw new Error(t('auth.required'));
         await onSignUp(email, password, displayName);
-        setSuccess('Check your email to confirm your account, then sign in.');
+        setSuccess(t('auth.checkEmail'));
         setMode('signin');
         setEmail('');
         setPassword('');
       }
     } catch (err) {
-      setError(err.message || 'Something went wrong');
+      setError(err.message || t('auth.wrong'));
     } finally {
       setBusy(false);
     }
@@ -117,20 +119,20 @@ export default function AuthScreen({ onSignIn, onSignUp, onGoogle, loading: auth
           boxShadow: '0 32px 64px rgba(0,0,0,0.6), inset 0 1px 0 rgba(var(--fg),0.12), inset 0 -1px 0 rgba(0,0,0,0.3)',
         }}>
           <h2 style={{ fontSize: 15, fontWeight: 600, color: 'rgba(var(--fg),0.9)', marginBottom: 20, letterSpacing: '-0.01em' }}>
-            {success ? 'Check your inbox' : mode === 'signup' ? 'Create your account' : 'Welcome back'}
+            {success ? t('auth.inbox') : mode === 'signup' ? t('auth.createTitle') : t('auth.welcome')}
           </h2>
 
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {mode === 'signup' && (
               <div>
                 <label style={{ display: 'block', fontSize: 11, color: 'rgba(var(--fg),0.4)', marginBottom: 6, fontFamily: 'monospace' }}>
-                  Your name
+                  {t('auth.yourName')}
                 </label>
                 <input
                   type="text"
                   value={displayName}
                   onChange={e => setDisplayName(e.target.value)}
-                  placeholder="What should we call you?"
+                  placeholder={t('auth.namePh')}
                   autoComplete="name"
                   style={{
                     width: '100%', boxSizing: 'border-box',
@@ -149,7 +151,7 @@ export default function AuthScreen({ onSignIn, onSignUp, onGoogle, loading: auth
 
             <div>
               <label style={{ display: 'block', fontSize: 11, color: 'rgba(var(--fg),0.4)', marginBottom: 6, fontFamily: 'monospace' }}>
-                Email
+                {t('auth.email')}
               </label>
               <input
                 type="email"
@@ -174,7 +176,7 @@ export default function AuthScreen({ onSignIn, onSignUp, onGoogle, loading: auth
 
             <div>
               <label style={{ display: 'block', fontSize: 11, color: 'rgba(var(--fg),0.4)', marginBottom: 6, fontFamily: 'monospace' }}>
-                Password
+                {t('auth.password')}
               </label>
               {/* The reveal toggle sits inside the field. Typing a password
                   blind on a phone keyboard is where sign-in attempts die. */}
@@ -201,8 +203,8 @@ export default function AuthScreen({ onSignIn, onSignUp, onGoogle, loading: auth
                 <button
                   type="button"
                   onClick={() => setShowPassword(v => !v)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  title={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? t('auth.hide') : t('auth.show')}
+                  title={showPassword ? t('auth.hide') : t('auth.show')}
                   style={{
                     position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -240,7 +242,7 @@ export default function AuthScreen({ onSignIn, onSignUp, onGoogle, loading: auth
                 transition: 'all 0.15s',
                 marginTop: 4,
               }}>
-              {isLoading ? 'Please wait...' : mode === 'signup' ? 'Create account' : 'Sign in'}
+              {isLoading ? t('auth.wait') : mode === 'signup' ? t('auth.create') : t('auth.signIn')}
             </button>
           </form>
 
@@ -248,7 +250,7 @@ export default function AuthScreen({ onSignIn, onSignUp, onGoogle, loading: auth
             <>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '16px 0' }}>
                 <span style={{ flex: 1, height: 1, background: 'rgba(var(--fg),0.12)' }} />
-                <span style={{ fontSize: 11, fontFamily: 'monospace', color: 'rgba(var(--fg),0.3)' }}>or</span>
+                <span style={{ fontSize: 11, fontFamily: 'monospace', color: 'rgba(var(--fg),0.3)' }}>{t('auth.or')}</span>
                 <span style={{ flex: 1, height: 1, background: 'rgba(var(--fg),0.12)' }} />
               </div>
 
@@ -268,24 +270,24 @@ export default function AuthScreen({ onSignIn, onSignUp, onGoogle, loading: auth
                   opacity: isLoading && !googleBusy ? 0.6 : 1,
                 }}>
                 <GoogleMark />
-                {googleBusy ? 'Opening Google...' : 'Continue with Google'}
+                {googleBusy ? t('auth.googleBusy') : t('auth.google')}
               </button>
             </>
           )}
 
           <p style={{ textAlign: 'center', fontSize: 12, color: 'rgba(var(--fg),0.6)', marginTop: 20, marginBottom: 0 }}>
             {mode === 'signup' ? (
-              <>Already have an account?{' '}
+              <>{t('pricing.have')}{' '}
                 <button onClick={() => { setMode('signin'); setError(''); setSuccess(''); }}
                   style={{ color: 'rgba(var(--fg),0.8)', textDecoration: 'underline', textUnderlineOffset: 3, background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, padding: 0 }}>
-                  Sign in
+                  {t('auth.signIn')}
                 </button>
               </>
             ) : (
-              <>New here?{' '}
+              <>{t('auth.newHere')}{' '}
                 <button onClick={() => { setMode('signup'); setError(''); setSuccess(''); }}
                   style={{ color: 'rgba(var(--fg),0.8)', textDecoration: 'underline', textUnderlineOffset: 3, background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, padding: 0 }}>
-                  Create an account
+                  {t('auth.createLink')}
                 </button>
               </>
             )}
@@ -306,19 +308,22 @@ export default function AuthScreen({ onSignIn, onSignUp, onGoogle, loading: auth
               cost somebody the email and password they have already typed. */}
           <p style={{ textAlign: 'center', fontSize: 11.5, lineHeight: 1.6, color: 'rgba(var(--fg),0.6)', marginTop: 14, marginBottom: 0 }}>
             {mode === 'signup' ? (
-              <>By creating an account you agree to our{' '}
-                <a href="/terms" target="_blank" rel="noopener noreferrer" style={legalLink}>Terms</a>
-                {' '}and{' '}
-                <a href="/privacy" target="_blank" rel="noopener noreferrer" style={legalLink}>Privacy Policy</a>.
+              <>{t('auth.agreeA')}{' '}
+                <a href="/terms" target="_blank" rel="noopener noreferrer" style={legalLink}>{t('legal.terms')}</a>
+                {' '}{t('auth.and')}{' '}
+                <a href="/privacy" target="_blank" rel="noopener noreferrer" style={legalLink}>{t('legal.privacyPolicy')}</a>{t('auth.agreeB')}
               </>
             ) : (
               <>
-                <a href="/terms" target="_blank" rel="noopener noreferrer" style={legalLink}>Terms</a>
+                <a href="/terms" target="_blank" rel="noopener noreferrer" style={legalLink}>{t('legal.terms')}</a>
                 <span style={{ padding: '0 8px', opacity: 0.5 }}>&middot;</span>
-                <a href="/privacy" target="_blank" rel="noopener noreferrer" style={legalLink}>Privacy</a>
+                <a href="/privacy" target="_blank" rel="noopener noreferrer" style={legalLink}>{t('legal.privacy')}</a>
               </>
             )}
           </p>
+          <div style={{ display: 'flex', justifyContent: 'center', marginTop: 14 }}>
+            <LanguageSelect />
+          </div>
         </div>
       </div>
     </div>

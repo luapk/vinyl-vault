@@ -9,6 +9,8 @@ import {
 } from '../lib/pricing.js';
 import { APP_NAME, SCRIPT } from '../lib/brand.js';
 import { supabase } from '../lib/supabase.js';
+import { t } from '../lib/i18n.js';
+import LanguageSelect from './LanguageSelect.jsx';
 
 // Brand acid + ink. This screen is deliberately theme-independent: acid page,
 // black chrome, dark cards with white interiors -- matching the splash and app
@@ -22,49 +24,51 @@ const TIERS = [
   {
     image:     '/tier-digger.png',
     name:      'Digger',
-    price:     'Free',
+    // Keys, not text: this table is built at import, before the language
+    // loads. TierCard translates them.
+    price:     'tier.free',
     billing:   null,
     accentRGB: '91,33,212',
     comingSoon: false,
     features: [
-      `${FREE_SCANS} AI photo scans a month`,
-      'Barcode and sleeve scanning',
-      'BPM label printing',
-      'Community, profiles and messages',
+      'tier.digger.f1',
+      'tier.digger.f2',
+      'tier.digger.f3',
+      'tier.digger.f4',
     ],
   },
   {
     image:     '/tier-selector.png',
     name:      'Selector',
     price:     `£${PRICE_SELECTOR_YEAR}`,
-    billing:   '/ year',
+    billing:   'tier.perYear',
     accentRGB: '201,255,0',
     comingSoon: false,
     priceEnvKey:        'VITE_STRIPE_PRICE_SELECTOR_YEAR',
     foundingPriceEnvKey:'VITE_STRIPE_PRICE_SELECTOR_FOUNDING',
-    founding:  `or £${PRICE_FOUNDING} lifetime -- first ${FOUNDING_SEATS}`,
+    founding:  'tier.founding',
     features: [
-      'Unlimited AI scans',
-      'Import from Discogs, CSV or a pasted list',
-      'Wishlist: keep what you are hunting in one place',
-      'Smart crates: sorted by sound, era and scene',
-      'All Digger features',
+      'tier.selector.f1',
+      'tier.selector.f2',
+      'tier.selector.f3',
+      'tier.selector.f4',
+      'tier.selector.f5',
     ],
   },
   {
     image:     '/tier-resident.png',
     name:      'Resident',
     price:     `£${PRICE_RESIDENT_YEAR}`,
-    billing:   '/ year',
+    billing:   'tier.perYear',
     accentRGB: '172,144,226',
     comingSoon: false,
     priceEnvKey: 'VITE_STRIPE_PRICE_RESIDENT_YEAR',
     features: [
-      'Trace: every pressing, every copy on Discogs',
-      'True landed price, with shipping, VAT and fees',
-      'Tracks: sort and filter your collection by BPM',
-      'Priority support and early access',
-      'All Selector features',
+      'tier.resident.f1',
+      'tier.resident.f2',
+      'tier.resident.f3',
+      'tier.resident.f4',
+      'tier.resident.f5',
     ],
   },
 ];
@@ -88,8 +92,8 @@ const ROUNDEL_INSIDE = ROUNDEL - OVERLAP;
 // What the next tier up buys you. Named, not vague: the panel edge peeking at
 // the right says "there is more", this says what the more actually is.
 const UPSELL = {
-  Digger:   'Selector adds unlimited scans and Tracks',
-  Selector: 'Resident adds Trace and the BPM sorter',
+  Digger:   'tier.upsell.digger',
+  Selector: 'tier.upsell.selector',
 };
 
 function TierCard({ tier, onGetStarted, onCheckout, onUpsell, foundingSold }) {
@@ -132,7 +136,10 @@ function TierCard({ tier, onGetStarted, onCheckout, onUpsell, foundingSold }) {
   // the offer down on its own.
   const soldOut = soldOutLate || (foundingSold != null && foundingSold >= FOUNDING_SEATS);
 
-  const upsell = UPSELL[name];
+  const upsell = UPSELL[name] && t(UPSELL[name]);
+  // Prices stay as figures; only the words around them translate.
+  const priceText = price.startsWith('tier.') ? t(price) : price;
+  const foundingText = founding && t(founding, { price: `£${PRICE_FOUNDING}`, seats: FOUNDING_SEATS });
 
   return (
     // Outer wrapper provides space for the overhanging roundel
@@ -177,10 +184,10 @@ function TierCard({ tier, onGetStarted, onCheckout, onUpsell, foundingSold }) {
         {/* Price row */}
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: 5, marginBottom: founding ? 2 : 12 }}>
           <span style={{ fontSize: 30, fontWeight: 700, letterSpacing: '-0.03em', lineHeight: 1, color: INK }}>
-            {price}
+            {priceText}
           </span>
           {billing && (
-            <span style={{ fontSize: 11, color: 'rgba(8,8,12,0.5)', fontFamily: 'monospace' }}>{billing}</span>
+            <span style={{ fontSize: 11, color: 'rgba(8,8,12,0.5)', fontFamily: 'monospace' }}>{t(billing)}</span>
           )}
         </div>
 
@@ -188,8 +195,8 @@ function TierCard({ tier, onGetStarted, onCheckout, onUpsell, foundingSold }) {
         {founding && !soldOut && (
           <div style={{ fontSize: 10, textAlign: 'center', marginBottom: 10, color: 'rgba(8,8,12,0.7)', fontFamily: 'monospace', fontWeight: 600 }}>
             {foundingPriceEnvKey && import.meta.env[foundingPriceEnvKey]
-              ? <button onClick={handleFounding} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', fontFamily: 'inherit', fontSize: 'inherit', fontWeight: 'inherit', padding: 0, textDecoration: 'underline', textUnderlineOffset: 2 }}>{founding}</button>
-              : founding}
+              ? <button onClick={handleFounding} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', fontFamily: 'inherit', fontSize: 'inherit', fontWeight: 'inherit', padding: 0, textDecoration: 'underline', textUnderlineOffset: 2 }}>{foundingText}</button>
+              : foundingText}
           </div>
         )}
 
@@ -200,7 +207,7 @@ function TierCard({ tier, onGetStarted, onCheckout, onUpsell, foundingSold }) {
         {features.map(f => (
           <div key={f} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 7 }}>
             <Check size={11} weight="bold" style={{ color: INK, marginTop: 2, flexShrink: 0 }} />
-            <span style={{ fontSize: 12, color: 'rgba(8,8,12,0.78)', lineHeight: 1.4 }}>{f}</span>
+            <span style={{ fontSize: 12, color: 'rgba(8,8,12,0.78)', lineHeight: 1.4 }}>{t(f, { n: FREE_SCANS })}</span>
           </div>
         ))}
 
@@ -224,7 +231,7 @@ function TierCard({ tier, onGetStarted, onCheckout, onUpsell, foundingSold }) {
             transition: 'opacity 0.15s',
             opacity: checkoutLoading ? 0.7 : 1,
           }}>
-          {checkoutLoading ? 'Redirecting...' : comingSoon ? 'Coming soon' : 'Get started'}
+          {checkoutLoading ? t('tier.redirecting') : comingSoon ? t('tier.soon') : t('tier.start')}
         </button>
 
         {/* Where the ladder goes next. Reserves its line on every panel so the
@@ -361,10 +368,10 @@ export default function PricingScreen({ onGetStarted, onSignIn }) {
         {/* Headline */}
         <div style={{ textAlign: 'center', marginBottom: 24, ...anim(120) }}>
           <h1 style={{ fontSize: 'clamp(22px, 5.5vw, 30px)', fontWeight: 700, letterSpacing: '-0.03em', lineHeight: 1.1, color: INK, margin: '0 0 6px' }}>
-            For collectors who play out
+            {t('pricing.head')}
           </h1>
           <p style={{ fontSize: 13, color: 'rgba(8,8,12,0.6)', margin: 0, lineHeight: 1.4 }}>
-            Smart vinyl sorting tool, from shelf to booth.
+            {t('pricing.sub')}
           </p>
         </div>
 
@@ -376,16 +383,19 @@ export default function PricingScreen({ onGetStarted, onSignIn }) {
         {/* Footer */}
         <div style={{ textAlign: 'center', marginTop: 18, display: 'flex', flexDirection: 'column', gap: 6, ...anim(380) }}>
           <p style={{ fontSize: 13, color: 'rgba(8,8,12,0.55)', margin: 0 }}>
-            Already have an account?{' '}
+            {t('pricing.have')}{' '}
             <button onClick={onSignIn}
               style={{ color: INK, fontWeight: 600, textDecoration: 'underline', textUnderlineOffset: 3,
                 background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, padding: 0 }}>
-              Sign in
+              {t('auth.signIn')}
             </button>
           </p>
           <p style={{ fontSize: 10, fontFamily: 'monospace', color: 'rgba(8,8,12,0.4)', margin: 0, letterSpacing: '0.04em' }}>
-            Selector and Resident launching soon. Fair use applies.
+            {t('pricing.soon')}
           </p>
+          <div style={{ display: 'flex', justifyContent: 'center', marginTop: 6 }}>
+            <LanguageSelect ink="ink" />
+          </div>
         </div>
       </div>
     </div>

@@ -537,6 +537,65 @@ rather than paying for it again.
   `api/lib/trace.js` tries a live ECB rate first and falls back silently. A rate
   that fails must never leave the card with no number.
 
+### Languages
+Five: English, German, French, Spanish, Italian. Italian took the fifth slot
+over Japanese because it shares the Latin alphabet, so every font, uppercase
+setting and layout keeps working; Japanese would need its own type setting.
+
+- **`t()` is the whole system** (`src/lib/i18n.js`), with no library: a
+  lookup, `{name}` interpolation and plurals through `Intl.PluralRules`. A
+  string is plain text or a plural object (`{ one, other }`, and whatever
+  else a language selects). Numbers passed in are formatted for the language
+  (1,204 / 1.204). `tList` returns a list (the greeting pools).
+- **English is bundled and is the fallback** for any key a language lacks;
+  the other four are separate chunks (`src/i18n/*.js`, about 38KB each), so an
+  English reader downloads none of them. A key missing everywhere prints the
+  key, never a blank.
+- **The language loads before the first render** (`initLang` in
+  `src/main.jsx`), so nobody sees a flash of English. It never rejects: a
+  language that cannot load is English.
+- **Picked from the browser, stored device-wide** (`vv_lang`, not
+  user-scoped): the splash, reel, pricing and sign-in all render before there
+  is a user, and they are what a new visitor reads first. `LanguageSelect`
+  sits on the pricing screen, the sign-in screen and in the account panel,
+  each language named in itself.
+- **The switch takes effect in place.** `VinylVault` calls `useLang()`, and
+  nothing below it is memoised, so the whole tree re-renders. Anything built
+  at IMPORT time (before the language loads) must hold keys, not text: the
+  pricing `TIERS` hold keys that `TierCard` translates, and the walkthrough
+  steps use getters.
+- **`t` is a reserved name in the UI.** A local `t` (`tracks.map(t => ...)`,
+  written dozens of times here) hides the function, and a `t('...')` inside
+  that scope calls a track object and throws on a screen no unit test
+  renders. `no-undef` cannot see it, so `eslint.config.js` forbids declaring
+  `t` in `src/components/**` outright.
+- **`src/lib/__tests__/i18n.test.js` keeps the files in step**: every
+  language has exactly the English keys, the same placeholders, the plural
+  forms its language selects, a `{name}` in every greeting, and no em dashes.
+  `stress/languages.spec.mjs` checks a German browser lands in German, the
+  switch works in place and survives a reload, and the header still fits four
+  tabs at 360 to 768 in every language.
+- **Deliberately still English:** record data (artists, titles, labels,
+  Discogs styles, and the genre crate names, which are saved as crate names),
+  the condition grades (Mint, VG+: the trade uses them in English), the tier
+  names Digger, Selector and Resident and the feature name Trace, the logo
+  and its drawn subline, the admin panel, the legal pages (a translated
+  contract is a second contract; the English one binds a UK company), emails,
+  and error text that arrives verbatim from a server. Trace's verdict carries
+  a key beside each English sentence (`noteKeys`, `headlineKey` in
+  `api/lib/trace.js`), so the card translates it; a result stored before
+  that shows its English.
+- **To add a string:** add the key to `en.js` and to all four others, or the
+  unit test fails. **To add a language:** a file in `src/i18n/`, a loader and
+  an entry in `LANGS`, and the test's list.
+
+### Page views (Vercel Web Analytics)
+`inject()` in `src/main.jsx`, production builds only. Cookieless and served
+from our own origin (`/_vercel/insights`), so the privacy page says so in the
+Vercel row rather than adding a provider. Query strings are stripped in
+`beforeSend`: `?u=` carries a shared profile's username. It records nothing
+until Analytics is enabled on the Vercel project (dashboard, Analytics tab).
+
 ### Error tracking (Sentry)
 `src/lib/sentry.js` -- inert unless the Vercel env var `VITE_SENTRY_DSN` is
 set (create a free React project at sentry.io and paste its DSN). No PII is
@@ -557,12 +616,15 @@ src/
     DemoReel.jsx       # the promo reel: a new visitor's first screen, and Watch demo on About
     CrateDig.jsx       # the collection carousels (angled stack, cover flow) + the Lab's crate dig
     CrateWall.jsx      # Lab: the three.js crate wall
+    LanguageSelect.jsx # the language switch (pricing, sign-in, account panel)
   hooks/
     useAuth.js         # Supabase auth state + sign in/out/oauth
     useCollection.js   # collection state, localStorage + Supabase sync
     useWishlist.js     # wishlist items + stored trace results
     useFeatureTiers.js # tier overrides from the database, layered over the shipped map
+  i18n/                # en.js (bundled, the fallback) + de/fr/es/it.js (lazy chunks)
   lib/
+    i18n.js            # t(), plurals, language detection and switching
     supabase.js        # Supabase client (handles both legacy JWT and publishable keys)
     badges.js          # milestone ladder + earned/celebrated logic (unit-tested)
     collectionFocus.js # decade buckets + the genre/decade slice filter (unit-tested)

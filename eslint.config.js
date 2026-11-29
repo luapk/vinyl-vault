@@ -63,6 +63,28 @@ export default [
     rules: correctness,
   },
 
+  // The UI components, where t() is imported.
+  {
+    files: ['src/components/**/*.jsx'],
+    rules: {
+      // t() is the translate function (src/lib/i18n.js), imported into most
+      // of the UI. A local named t -- `tracks.map(t => ...)`, which this code
+      // wrote dozens of times -- hides it, and a t('...') inside that scope
+      // calls a track object and throws, on a screen no unit test renders.
+      // Nothing else would report it: the name is bound, so no-undef is
+      // satisfied. Name the local anything else.
+      'no-restricted-syntax': ['error',
+        ...[
+          "VariableDeclarator > Identifier.id[name='t']",
+          ":function > Identifier.params[name='t']",
+          "ObjectPattern > Property > Identifier.value[name='t']",
+          "ArrayPattern > Identifier[name='t']",
+          "CatchClause > Identifier.param[name='t']",
+        ].map(selector => ({ selector, message: 't is the translate function; name this local something else.' })),
+      ],
+    },
+  },
+
   // Serverless handlers, scripts and the stress suite all run in node.
   {
     files: ['api/**/*.js', 'scripts/**/*.mjs', 'stress/**/*.mjs', '*.config.{js,mjs}', 'eslint.config.js'],

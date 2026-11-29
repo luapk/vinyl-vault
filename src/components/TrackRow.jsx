@@ -7,6 +7,7 @@
 // VinylVault import each other.
 import { Play, Pause, Clock } from "@phosphor-icons/react";
 import EqBars from "./EqBars";
+import { t } from '../lib/i18n.js';
 
 export default function TrackRow({ track, index, accentRGB, playingPreview, onPlay, bpmLoading, onHotToggle }) {
   const isPlaying = track.previewUrl && playingPreview === track.previewUrl;
@@ -44,7 +45,7 @@ export default function TrackRow({ track, index, accentRGB, playingPreview, onPl
             onClick={onHotToggle ? () => onHotToggle(index) : undefined}
             className="shrink-0 leading-none transition-opacity"
             style={{ fontSize: 20, opacity: track.hot ? 1 : 0.22, cursor: onHotToggle ? "pointer" : "default", marginTop: 2 }}
-            title={onHotToggle ? (track.hot ? "Unmark as hot" : "Mark as hot") : undefined}
+            title={onHotToggle ? (track.hot ? t('track.unhot') : t('track.hot')) : undefined}
           >
             🔥
           </button>

@@ -7,6 +7,7 @@
 import { forwardRef, useEffect, useRef, useState } from 'react';
 import { Play, Pause, X, ArrowRight } from '@phosphor-icons/react';
 import { APP_NAME } from '../lib/brand.js';
+import { t } from '../lib/i18n.js';
 
 // Bump when public/demo-reel.mp4 changes at the same path, to bust caches.
 const REEL_V = '1';
@@ -78,10 +79,10 @@ export default function DemoReel({ onDone, mode = 'intro' }) {
     else { v.pause(); setState('paused'); }
   };
 
-  const leaveLabel = mode === 'intro' ? 'Skip' : 'Close';
+  const leaveLabel = mode === 'intro' ? t('reel.skip') : t('common.close');
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={`${APP_NAME} demo`}
+    <div role="dialog" aria-modal="true" aria-label={t('reel.aria', { app: APP_NAME })}
       className="fixed inset-0 z-[100] flex items-center justify-center"
       style={{ background: '#050508' }}>
       <video
@@ -104,7 +105,7 @@ export default function DemoReel({ onDone, mode = 'intro' }) {
         <div className="absolute left-0 right-0 flex justify-center pointer-events-none"
           style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 84px)' }}>
           <ReelPill onClick={state === 'ready' ? play : toggle}
-            label={state === 'ready' ? 'Watch demo' : 'Resume'}
+            label={state === 'ready' ? t('reel.watch') : t('reel.resume')}
             icon={Play} className="pointer-events-auto" />
         </div>
       )}
@@ -120,7 +121,7 @@ export default function DemoReel({ onDone, mode = 'intro' }) {
         </div>
       )}
       {state === 'playing' && (
-        <button onClick={toggle} aria-label="Pause the demo"
+        <button onClick={toggle} aria-label={t('reel.pause')}
           className="absolute left-4 flex items-center justify-center rounded-full"
           style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 20px)', width: 40, height: 40, background: 'rgba(13,12,10,0.55)', color: '#f7f8f2', border: '1px solid rgba(255,255,255,0.25)' }}>
           <Pause size={16} weight="fill" />

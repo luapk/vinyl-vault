@@ -1,3 +1,4 @@
+import { t, dateLocale } from './i18n.js';
 // The live state the home screen's scan card carries along its bottom rule.
 //
 // The card is the biggest object on the home screen and for a long time it
@@ -32,14 +33,14 @@ export function lastAddedLabel(savedAt, now = Date.now()) {
   if (then > now + DAY) return null;
 
   const days = Math.round((startOfDay(now) - startOfDay(then)) / DAY);
-  if (days <= 0) return 'Today';
-  if (days === 1) return 'Yesterday';
+  if (days <= 0) return t('time.today');
+  if (days === 1) return t('time.yesterday');
   // Inside the last week the weekday is more use than a date: it is how
   // people actually remember a recent session at the shelves.
-  if (days < 7) return new Date(then).toLocaleDateString(undefined, { weekday: 'short' });
+  if (days < 7) return new Date(then).toLocaleDateString(dateLocale(), { weekday: 'short' });
 
   const sameYear = new Date(then).getFullYear() === new Date(now).getFullYear();
-  return new Date(then).toLocaleDateString(undefined,
+  return new Date(then).toLocaleDateString(dateLocale(),
     sameYear ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' });
 }
 

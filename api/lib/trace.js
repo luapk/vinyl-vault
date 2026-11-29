@@ -76,32 +76,42 @@ const GRADE_NAMES = {
 // Never asserts authenticity, never says "this is an original", never tells
 // the user to buy. It reports what the market looks like and what it will cost.
 function buildVerdict({ price, versions, cost, condition, floorCost }) {
+  // Each note is kept twice: the English sentence, which is what older stored
+  // results and anything reading the API have, and a key with its values,
+  // which the card translates. The sentences live in the client's language
+  // files under the same keys (verdict.*).
   const notes = [];
+  const keys = [];
+  const note = (key, text, vars) => { notes.push(text); keys.push(vars ? { key, vars } : { key }); };
 
   if (!cost) {
     return {
       stance: 'cold',
       headline: 'Nothing for sale right now',
+      headlineKey: { key: 'verdict.nothingNow' },
       notes: ['No live listing to price. The ladder below is what Discogs has sold this for.'],
+      noteKeys: [{ key: 'verdict.noLive' }],
     };
   }
 
   const listings = price?.totalListings || 0;
   let stance = 'steady';
   let headline = `${listings} listed`;
+  let headlineKey = { key: 'verdict.listed', vars: { count: listings } };
 
   // Supply judgement. This is the one thing on the card that is an opinion
   // rather than a number, so it is the one thing worth spending a line on.
   if (listings === 0) {
     stance = 'cold';
     headline = 'None listed';
-    notes.push('Nothing for sale today. Worth watching rather than chasing.');
+    headlineKey = { key: 'verdict.noneListed' };
+    note('verdict.watch', 'Nothing for sale today. Worth watching rather than chasing.');
   } else if (listings <= 3) {
     stance = 'scarce';
-    notes.push('Thin supply. The price is whatever these few sellers say, and it moves when one sells.');
+    note('verdict.thin', 'Thin supply. The price is whatever these few sellers say, and it moves when one sells.');
   } else if (listings >= 40) {
     stance = 'common';
-    notes.push('Common enough that waiting costs you nothing.');
+    note('verdict.common', 'Common enough that waiting costs you nothing.');
   }
 
   // Everything else the card already SHOWS: the landed total, the cheapest
@@ -110,18 +120,18 @@ function buildVerdict({ price, versions, cost, condition, floorCost }) {
   // long as the information in it. A note earns its place only by saying
   // something no figure on the card says.
   if (versions?.total > 1) {
-    notes.push(`${versions.total} pressings exist. Check the one you are buying is the one you want.`);
+    note('verdict.pressings', `${versions.total} pressings exist. Check the one you are buying is the one you want.`, { n: versions.total });
   }
   if (cost.vatAtBorder) {
-    notes.push('Over the £135 threshold, so VAT is collected at the border and the courier adds its fee.');
+    note('verdict.vat', 'Over the £135 threshold, so VAT is collected at the border and the courier adds its fee.');
   }
 
   const benchmark = (condition.find(c => c.grade === 'VG+') || condition.find(c => c.grade === 'NM'))?.value ?? null;
   if (benchmark != null && floorCost?.total > 0 && floorCost.total > benchmark * 1.25) {
-    notes.push(`Even the cheapest copy lands above what a VG+ usually sells for.`);
+    note('verdict.overVg', `Even the cheapest copy lands above what a VG+ usually sells for.`);
   }
 
-  return { stance, headline, notes: notes.slice(0, 2) };
+  return { stance, headline, headlineKey, notes: notes.slice(0, 2), noteKeys: keys.slice(0, 2) };
 }
 
 // ---------------------------------------------------------------------------

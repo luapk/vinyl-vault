@@ -353,18 +353,18 @@ export default function AdminPanel({ onBack, onFeatureTiersChanged, collection =
 
       {/* Tabs */}
       <div className="flex gap-1.5 mb-5">
-        {TABS.map(t => {
-          const on = tab === t.id;
+        {TABS.map(tk => {
+          const on = tab === tk.id;
           return (
-            <button key={t.id} onClick={() => setTab(t.id)}
+            <button key={tk.id} onClick={() => setTab(tk.id)}
               className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-[12px] font-semibold transition-all"
               style={{
                 background: on ? 'rgba(201,255,0,0.14)' : 'rgba(255,255,255,0.04)',
                 border: `1px solid ${on ? 'rgba(201,255,0,0.35)' : 'rgba(255,255,255,0.08)'}`,
                 color: on ? ACID : 'rgba(255,255,255,0.45)',
               }}>
-              <t.icon size={14} weight={on ? 'fill' : 'regular'} />
-              {t.label}
+              <tk.icon size={14} weight={on ? 'fill' : 'regular'} />
+              {tk.label}
             </button>
           );
         })}

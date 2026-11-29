@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase, isSupabaseEnabled } from '../lib/supabase.js';
 import { safeSetItem } from '../lib/localCache.js';
 import { freshAccessToken } from '../lib/authToken.js';
+import { t } from '../lib/i18n.js';
 
 // Wishlist state: the records a user wants, and the stored result of the last
 // hunt against each one.
@@ -207,7 +208,7 @@ export function useWishlist(userId) {
   // ---- trace ---------------------------------------------------------------
   const runTrace = useCallback(async (item, accessToken) => {
     if (!item?.releaseId) {
-      return { error: 'This card has not been matched to a release yet, so there is nothing to trace.' };
+      return { error: t('wish.cold') };
     }
     setTracing(prev => ({ ...prev, [item.id]: true }));
     try {
@@ -219,12 +220,12 @@ export function useWishlist(userId) {
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 402) return { locked: true, error: data.error || 'trace_requires_resident' };
-      if (!res.ok) return { error: data.error || `Trace failed (${res.status}).` };
+      if (!res.ok) return { error: data.error || t('wish.traceCode', { status: res.status }) };
 
       setTraces(prev => { const next = { ...prev, [item.id]: data }; cacheTraces(next); return next; });
       return { payload: data };
     } catch (err) {
-      return { error: err.message || 'Could not reach the server.' };
+      return { error: err.message || t('err.unreachable') };
     } finally {
       setTracing(prev => { const next = { ...prev }; delete next[item.id]; return next; });
     }

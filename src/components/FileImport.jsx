@@ -16,6 +16,7 @@ import { gapFor, createRateWindow, LIMIT_BACKOFF_MS, unmatchedImports } from '..
 import { planDraftDedupe } from '../lib/draftDuplicates.js';
 import { inspectImportShape } from '../lib/importShape.js';
 import { supabase } from '../lib/supabase.js';
+import { t } from '../lib/i18n.js';
 
 // Sleep in slices so cancelling does not have to wait out a long backoff.
 async function sleep(ms, isCancelled) {
@@ -121,13 +122,13 @@ function ImportStatusList({ items, listRef }) {
         <div key={i} data-active={it.status === 'searching' || it.status === 'waiting' ? '1' : undefined} style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '3px 0', minWidth: 0 }}>
           <span style={{ width: 16, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{statusIcon(it.status)}</span>
           <span style={{ fontSize: 13, fontFamily: 'monospace', color: it.status === 'skipped' ? 'rgba(var(--fg),0.3)' : 'rgba(var(--fg),0.65)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1, minWidth: 0 }}>
-            {it.artist ? `${it.artist} - ${it.title}` : (it.title || '(untitled)')}
+            {it.artist ? `${it.artist} - ${it.title}` : (it.title || t('import.untitled'))}
           </span>
-          {it.status === 'draft'   && tag('draft', 'rgba(240,190,80,0.75)')}
+          {it.status === 'draft'   && tag(t('import.draft'), 'rgba(240,190,80,0.75)')}
           {/* Name the wait and its length. A bare "waiting" for two minutes
               reads as a hang; "Discogs busy, 20s" reads as a queue. */}
-          {it.status === 'waiting' && tag(it.waitSec ? `discogs busy ${it.waitSec}s` : 'waiting', 'rgba(240,190,80,0.75)')}
-          {it.status === 'skipped' && tag('duplicate', 'rgba(var(--fg),0.3)')}
+          {it.status === 'waiting' && tag(it.waitSec ? t('import.busy', { s: it.waitSec }) : t('import.waiting'), 'rgba(240,190,80,0.75)')}
+          {it.status === 'skipped' && tag(t('import.duplicate'), 'rgba(var(--fg),0.3)')}
         </div>
       ))}
     </div>
@@ -148,43 +149,37 @@ function ImportSummary({ result, total }) {
       <p style={{ fontSize: 15, fontFamily: 'monospace', color: 'rgba(120,220,140,0.9)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
         <Check size={14} weight="bold" />
         {retry
-          ? `Matched ${result.matched} of ${total}`
-          : (result.stopped ? `Stopped -- ${result.added} of ${total} added` : `Added ${result.added} record${result.added === 1 ? '' : 's'}`)}
+          ? t('import.matchedOf', { n: result.matched, total })
+          : (result.stopped ? t('import.stopped', { n: result.added, total }) : t('acct.added', { count: result.added }))}
       </p>
       {/* A rate limit is Discogs asking for a minute, not a verdict on the
           records. Say so, and say what to do, rather than leaving a stopped
           run looking like a failed one. */}
       {result.stoppedReason === 'ratelimit' && (
         <p style={line(amber)}>
-          Discogs stopped answering (too many lookups at once), so the run
-          paused rather than filing the rest as unmatched. Wait a minute and
-          {retry ? ' retry again' : ' upload the same file again'}: everything
-          already matched is skipped, so it picks up where it left off.
+          {retry ? t('import.rateRetry') : t('import.rateUpload')}
         </p>
       )}
       {!retry && result.drafts > 0 && (
         <p style={line(amber)}>
-          {result.drafts} couldn't be matched -- added as drafts. Use Match unmatched
-          to look them up again, or open one and use Re-identify to pin the exact release.
+          {t('import.drafts', { count: result.drafts })}
         </p>
       )}
       {retry && result.stillUnmatched > 0 && (
         <p style={line(amber)}>
-          {result.stillUnmatched} still unmatched. Open one and use Re-identify to
-          search by hand.
+          {t('import.still', { count: result.stillUnmatched })}
         </p>
       )}
       {result.skipped > 0 && (
         <p style={line('rgba(var(--fg),0.35)')}>
-          {result.skipped} already in your collection -- skipped as duplicates
+          {t('import.already', { count: result.skipped })}
         </p>
       )}
       {/* Never silent: a file over the cap used to finish looking exactly like
           one that fitted, with the remainder gone. */}
       {result.overflow > 0 && (
         <p style={line(amber)}>
-          {result.overflow} more {result.overflow === 1 ? 'record was' : 'records were'} in the file
-          but not imported: one file adds up to {IMPORT_ROW_CAP} at a time. Upload the rest in a second file.
+          {t('import.overflow', { count: result.overflow, cap: IMPORT_ROW_CAP })}
         </p>
       )}
     </>
@@ -211,21 +206,20 @@ function ImportShapeWarning({ shape, rowCount, onReleases, onAsIs, onCancel }) {
   return (
     <div>
       <p style={{ fontSize: 15, fontFamily: 'monospace', color: amber, marginBottom: 8 }}>
-        This file looks like a tracklist, not a list of records.
+        {t('shape.title')}
       </p>
       <ul style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.5)', lineHeight: 1.6, marginBottom: 10, paddingLeft: 16 }}>
         {shape.reasons.map(r => <li key={r} style={{ listStyle: 'disc' }}>{r}</li>)}
       </ul>
       <p style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.5)', lineHeight: 1.6, marginBottom: 12 }}>
-        Imported as it stands that is {rowCount} rows, one per track, and most
-        will not match a release. Read as records it is {shape.releases.length}.
+        {t('shape.body', { rows: rowCount, n: shape.releases.length })}
       </p>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button onClick={onReleases} style={button(true)}>
-          Import {shape.releases.length} record{shape.releases.length === 1 ? '' : 's'}
+          {t('shape.importN', { count: shape.releases.length })}
         </button>
-        <button onClick={onAsIs} style={button(false)}>Import all {rowCount} rows as they are</button>
-        <button onClick={onCancel} style={{ ...button(false), background: 'transparent', border: 'none' }}>Cancel</button>
+        <button onClick={onAsIs} style={button(false)}>{t('shape.asIs', { count: rowCount })}</button>
+        <button onClick={onCancel} style={{ ...button(false), background: 'transparent', border: 'none' }}>{t('common.cancel')}</button>
       </div>
     </div>
   );
@@ -528,7 +522,7 @@ export function useFileImport(onAddRecordsBulk, { collection, onUpdateRecord, on
   // One text blob in, an import out. A pasted list and an uploaded file are the
   // same thing by the time they get here, so they cannot drift: the cap, the
   // shape check and the run are shared.
-  async function importText(text, { badSource = 'Could not read that.' } = {}) {
+  async function importText(text, { badSource = t('import.badSource') } = {}) {
     if (fileImporting) return;
     if (!gateImport()) return;
     let rows, overflow = 0;
@@ -544,7 +538,7 @@ export function useFileImport(onAddRecordsBulk, { collection, onUpdateRecord, on
       return;
     }
     if (!rows.length) {
-      setFileError('No records found. Use CSV columns like artist,title or lines like "Artist - Title".');
+      setFileError(t('import.noRecords'));
       return;
     }
 
@@ -571,10 +565,10 @@ export function useFileImport(onAddRecordsBulk, { collection, onUpdateRecord, on
     try {
       text = await file.text();
     } catch {
-      setFileError('Could not read that file.');
+      setFileError(t('import.badFile'));
       return;
     }
-    await importText(text, { badSource: 'Could not read that file.' });
+    await importText(text, { badSource: t('import.badFile') });
   }
 
   // Pasting beats saving a file and hunting for it in the picker, which on a
@@ -582,7 +576,7 @@ export function useFileImport(onAddRecordsBulk, { collection, onUpdateRecord, on
   async function importPastedList() {
     const text = pastedList;
     if (!text.trim()) {
-      setFileError('Paste a list first: one record per line, as "Artist - Title".');
+      setFileError(t('import.pasteFirst'));
       return;
     }
     await importText(text);

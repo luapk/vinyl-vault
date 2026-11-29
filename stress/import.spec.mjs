@@ -44,7 +44,7 @@ test('a rate-limited lookup waits, and never files the record as unmatched', asy
   await expect(page.getByText('draft', { exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Stop here' }).click();
-  await expect(page.getByText(/Stopped --/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/Stopped: /)).toBeVisible({ timeout: 15_000 });
 
   // Nothing was written for either row: a rate limit produces no record at
   // all, so re-running the same file later picks up cleanly.

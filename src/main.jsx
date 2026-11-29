@@ -4,6 +4,7 @@ import App from "./App.jsx";
 import "./index.css";
 import { initSentry, reportError } from "./lib/sentry.js";
 import { inject } from "@vercel/analytics";
+import { initLang, t } from "./lib/i18n.js";
 
 // Error tracking: inert unless VITE_SENTRY_DSN is configured (see lib/sentry.js).
 initSentry();
@@ -50,23 +51,23 @@ class ErrorBoundary extends React.Component {
       return (
         <div style={{ minHeight: '100vh', background: '#06060a', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
           <div style={{ maxWidth: 420, width: '100%', textAlign: 'center' }}>
-            <div style={{ fontFamily: 'Instrument Serif, Georgia, serif', fontSize: 30, color: 'rgba(255,255,255,0.92)', marginBottom: 10 }}>Something went wrong</div>
+            <div style={{ fontFamily: 'Instrument Serif, Georgia, serif', fontSize: 30, color: 'rgba(255,255,255,0.92)', marginBottom: 10 }}>{t('crash.title')}</div>
             <p style={{ fontFamily: 'monospace', fontSize: 13, lineHeight: 1.6, color: 'rgba(255,255,255,0.45)', marginBottom: 22 }}>
-              A hiccup loading the app. Reloading fetches the latest version and usually fixes it.
+              {t('crash.body')}
             </p>
             <button
               onClick={clearCachesAndReload}
               style={{ display: 'inline-block', padding: '12px 28px', borderRadius: 999, background: '#cafe04', color: '#08080c', fontFamily: 'monospace', fontSize: 13, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', border: 'none', cursor: 'pointer' }}>
-              Reload app
+              {t('crash.reload')}
             </button>
             {/* The one line worth reading is shown without a click: when a
                 tester photographs this screen, the message is what identifies
                 the fault. The full stack stays behind the summary. */}
             <p style={{ fontFamily: 'monospace', fontSize: 11, lineHeight: 1.5, color: 'rgba(255,255,255,0.55)', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.10)', borderRadius: 8, padding: '8px 10px', margin: '0 0 18px', wordBreak: 'break-word' }}>
-              {this.state.error?.message || 'Unknown error'}
+              {this.state.error?.message || t('err.unknown')}
             </p>
             <details style={{ marginTop: 4, textAlign: 'left' }}>
-              <summary style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,255,255,0.25)', cursor: 'pointer' }}>Full stack</summary>
+              <summary style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,255,255,0.25)', cursor: 'pointer' }}>{t('crash.stack')}</summary>
               <pre style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,255,255,0.4)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', background: 'rgba(255,255,255,0.04)', padding: 14, borderRadius: 10, border: '1px solid rgba(255,255,255,0.08)', marginTop: 10 }}>
                 {this.state.error?.message}{'\n'}{this.state.error?.stack}
               </pre>
@@ -79,13 +80,17 @@ class ErrorBoundary extends React.Component {
   }
 }
 
-ReactDOM.createRoot(document.getElementById("root")).render(
-  <React.StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-  </React.StrictMode>
-);
+// The language loads before the first render, so nobody sees a flash of
+// English. initLang never rejects: a language that cannot load is English.
+initLang().finally(() => {
+  ReactDOM.createRoot(document.getElementById("root")).render(
+    <React.StrictMode>
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+    </React.StrictMode>
+  );
+});
 
 // PWA: registered in production only so the service worker never interferes
 // with the Vite dev server.

@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 // Focusing the collection on a slice of itself: the genre or decade a user
 // tapped on the stats page, opened as though it were a crate.
 //
@@ -49,6 +50,6 @@ export function matchesFocus(record, focus) {
 // How the focus is described in the UI, on the pill and in the empty state.
 export function focusLabel(focus) {
   if (!focus) return '';
-  if (focus.kind === 'decade') return `${focus.value} releases`;
+  if (focus.kind === 'decade') return t('focus.decade', { value: focus.value });
   return focus.value;
 }

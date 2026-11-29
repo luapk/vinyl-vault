@@ -20,6 +20,7 @@ import {
   AHEAD, BEHIND, ISO_AHEAD, ISO_BEHIND, DRAG_PER_RECORD, CAM_REST, CAM_START, INTRO_MS,
 } from '../lib/crateDigLayout.js';
 import { VINYL_COLORS } from '../lib/vinylColors.js';
+import { t } from '../lib/i18n.js';
 
 const ACID = '#cafe04';
 const INK = '#0d0c0a';
@@ -105,7 +106,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
   const dig = !iso && !flow;
   const sorted = useMemo(() => (live ? records : digSort(records)), [records, live]);
   const tabs = useMemo(() => (live ? [] : dividers(sorted)), [sorted, live]);
-  const tabAt = useMemo(() => new Map(tabs.map(t => [t.index, t.letter])), [tabs]);
+  const tabAt = useMemo(() => new Map(tabs.map(tk => [tk.index, tk.letter])), [tabs]);
   const n = sorted.length;
 
   const stageRef = useRef(null);
@@ -261,13 +262,13 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
     const frame = (now) => {
       if (!it.on) return;
       if (!start) start = now;
-      const t = Math.min(1, (now - start) / INTRO_MS);
-      const cam = introCamera(t);
+      const tk = Math.min(1, (now - start) / INTRO_MS);
+      const cam = introCamera(tk);
       cam.ry += tiltRef.current.cur;
       it.pull = cam.pull;
       if (sceneRef.current) sceneRef.current.style.transform = camTransform(cam, sRef.current);
       apply();
-      if (t < 1) it.raf = requestAnimationFrame(frame);
+      if (tk < 1) it.raf = requestAnimationFrame(frame);
       else endIntro();
     };
     it.raf = requestAnimationFrame(frame);
@@ -360,8 +361,8 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
   // Rest on a record and the disc comes out of the sleeve.
   useEffect(() => {
     if (!settled || introOn) return;
-    const t = setTimeout(() => setDiscOut(true), SETTLE_MS);
-    return () => clearTimeout(t);
+    const tk = setTimeout(() => setDiscOut(true), SETTLE_MS);
+    return () => clearTimeout(tk);
   }, [settled, base, introOn]);
 
   // Preload the covers just past the window, so a flick never lands on a blank.
@@ -505,28 +506,28 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
   const last = Math.min(n - 1, base + (flow ? FLOW_SIDE : iso ? ISO_AHEAD : AHEAD));
   const slots = [];
   for (let i = first; i <= last; i++) slots.push(i);
-  const currentLetter = [...tabs].reverse().find(t => t.index <= base)?.letter;
+  const currentLetter = [...tabs].reverse().find(tk => tk.index <= base)?.letter;
 
   return (
     <div className="select-none" style={fill ? { height: '100%' } : undefined}>
       <style>{'@keyframes crateDigSpin { to { transform: rotate(360deg); } }'}</style>
 
       {/* A to Z: every letter present, the one you are in lit */}
-      {!live && <div className="flex gap-1 overflow-x-auto pb-2 mb-1" style={{ scrollbarWidth: 'none' }} role="tablist" aria-label="Jump to letter">
-        {tabs.map(t => {
-          const on = t.letter === currentLetter;
+      {!live && <div className="flex gap-1 overflow-x-auto pb-2 mb-1" style={{ scrollbarWidth: 'none' }} role="tablist" aria-label={t('dig.jump')}>
+        {tabs.map(tk => {
+          const on = tk.letter === currentLetter;
           return (
-            <button key={t.letter} role="tab" aria-selected={on} onClick={() => goTo(t.index)}
+            <button key={tk.letter} role="tab" aria-selected={on} onClick={() => goTo(tk.index)}
               className="font-mono text-[11px] font-bold flex-shrink-0 rounded-md"
               style={{ width: 24, height: 24, background: on ? ACID : 'rgba(255,255,255,0.06)', color: on ? INK : 'rgba(255,255,255,0.55)' }}>
-              {t.letter}
+              {tk.letter}
             </button>
           );
         })}
       </div>}
 
       <div ref={stageRef} tabIndex={0} onKeyDown={onKeyDown} data-intro={introOn ? 'on' : 'off'}
-        aria-label={`${flow ? 'Cover flow' : iso ? 'Angled stack' : 'Crate dig'}: swipe or use the arrow keys to flick through, Enter to open`}
+        aria-label={t('dig.aria', { kind: flow ? t('dig.flow') : iso ? t('dig.stack') : t('dig.dig') })}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
         className="relative outline-none rounded-2xl overflow-hidden"
         style={{

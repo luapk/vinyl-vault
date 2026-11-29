@@ -1,4 +1,5 @@
 import { APP_NAME } from '../lib/brand.js';
+import { t } from '../lib/i18n.js';
 
 // The footer every signed-in screen ends on.
 //
@@ -73,16 +74,16 @@ export default function SiteFooter({ accentRGB, onOpenAbout, onOpenPlans }) {
       <div className="flex flex-col md:flex-row md:items-start gap-12">
         <div className="flex gap-16 sm:gap-24">
           <nav className="flex flex-col gap-2.5 items-start">
-            <Heading>Product</Heading>
-            <Item onClick={onOpenAbout}>About</Item>
-            <Item onClick={onOpenPlans}>Plans</Item>
+            <Heading>{t('foot.product')}</Heading>
+            <Item onClick={onOpenAbout}>{t('acct.about')}</Item>
+            <Item onClick={onOpenPlans}>{t('foot.plans')}</Item>
           </nav>
 
           <nav className="flex flex-col gap-2.5 items-start">
-            <Heading>Legal</Heading>
-            <Item href="/terms">Terms</Item>
-            <Item href="/privacy">Privacy</Item>
-            <Item href="/refunds">Cancellation</Item>
+            <Heading>{t('foot.legal')}</Heading>
+            <Item href="/terms">{t('legal.terms')}</Item>
+            <Item href="/privacy">{t('legal.privacy')}</Item>
+            <Item href="/refunds">{t('foot.cancellation')}</Item>
           </nav>
         </div>
       </div>
@@ -93,7 +94,7 @@ export default function SiteFooter({ accentRGB, onOpenAbout, onOpenPlans }) {
           &copy; {year} {APP_NAME}
         </span>
         <span className="text-[12px]" style={{ color: 'rgba(var(--fg),0.26)' }}>
-          Release data from Discogs. Prices are estimates, not quotations.
+          {t('foot.data')}
         </span>
       </div>
     </footer>

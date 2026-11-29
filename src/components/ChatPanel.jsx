@@ -3,6 +3,7 @@ import { X, ArrowLeft, PaperPlaneTilt, ChatCircleDots, PencilSimpleLine, Smiley,
 import { supabase } from '../lib/supabase';
 import { getConversations, getMessages, sendMessage, markMessagesRead, getFollowing, getReactionsForMessages, toggleMessageReaction, bustConversationsCache, checkRecordsExist } from '../lib/social';
 import { spaceIconFor } from '../lib/avatarIcon.js';
+import { t, dateLocale } from '../lib/i18n.js';
 
 const REACT_EMOJIS = ['❤️', '😂', '👍'];
 
@@ -33,11 +34,11 @@ function msgTime(ts) {
   const d = new Date(ts);
   const diff = Date.now() - d.getTime();
   const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'now';
+  if (mins < 1) return t('chat.now');
   if (mins < 60) return `${mins}m`;
   const hrs = Math.floor(mins / 60);
   if (hrs < 24) return `${hrs}h`;
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return d.toLocaleDateString(dateLocale() || [], { month: 'short', day: 'numeric' });
 }
 
 export default function ChatPanel({ currentUser, onClose, initialRecipient, accentRGB, isDark, onUnreadChange, onlineUsers }) {
@@ -214,7 +215,7 @@ export default function ChatPanel({ currentUser, onClose, initialRecipient, acce
           {/* Compose header */}
           <div style={{ padding: '16px 20px 14px', borderBottom: '1px solid rgba(var(--fg),0.07)', display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
             <button onClick={() => setView('list')} style={btnStyle}><ArrowLeft size={13} weight="bold" /></button>
-            <span style={{ flex: 1, fontSize: 14, fontWeight: 600, letterSpacing: '0.2em', textTransform: 'uppercase', fontFamily: 'monospace', color: 'rgba(var(--fg),0.65)' }}>New Message</span>
+            <span style={{ flex: 1, fontSize: 14, fontWeight: 600, letterSpacing: '0.2em', textTransform: 'uppercase', fontFamily: 'monospace', color: 'rgba(var(--fg),0.65)' }}>{t('chat.newTitle')}</span>
             <button onClick={onClose} style={btnStyle}><X size={13} weight="bold" /></button>
           </div>
 
@@ -226,8 +227,8 @@ export default function ChatPanel({ currentUser, onClose, initialRecipient, acce
               </div>
             ) : followingList.length === 0 ? (
               <div style={{ padding: '52px 24px', textAlign: 'center', color: 'rgba(var(--fg),0.35)', fontSize: 14, fontFamily: 'monospace' }}>
-                <div style={{ marginBottom: 4 }}>No one to message yet</div>
-                <div style={{ fontSize: 12, color: 'rgba(var(--fg),0.25)' }}>Follow someone to start a conversation.</div>
+                <div style={{ marginBottom: 4 }}>{t('chat.noOne')}</div>
+                <div style={{ fontSize: 12, color: 'rgba(var(--fg),0.25)' }}>{t('chat.noOneBody')}</div>
               </div>
             ) : followingList.map(p => (
               <button key={p.id} onClick={() => openThread(p)}
@@ -247,9 +248,9 @@ export default function ChatPanel({ currentUser, onClose, initialRecipient, acce
         <>
           {/* List header */}
           <div style={{ padding: '16px 20px 14px', borderBottom: '1px solid rgba(var(--fg),0.07)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
-            <span style={{ fontSize: 14, fontWeight: 600, letterSpacing: '0.2em', textTransform: 'uppercase', fontFamily: 'monospace', color: 'rgba(var(--fg),0.65)' }}>Messages</span>
+            <span style={{ fontSize: 14, fontWeight: 600, letterSpacing: '0.2em', textTransform: 'uppercase', fontFamily: 'monospace', color: 'rgba(var(--fg),0.65)' }}>{t('comm.messages')}</span>
             <div style={{ display: 'flex', gap: 6 }}>
-              <button onClick={openCompose} style={btnStyle} title="New message"><PencilSimpleLine size={13} weight="bold" /></button>
+              <button onClick={openCompose} style={btnStyle} title={t('chat.new')}><PencilSimpleLine size={13} weight="bold" /></button>
               <button onClick={onClose} style={btnStyle}><X size={13} weight="bold" /></button>
             </div>
           </div>
@@ -259,8 +260,8 @@ export default function ChatPanel({ currentUser, onClose, initialRecipient, acce
             {conversations.length === 0 ? (
               <div style={{ padding: '52px 24px', textAlign: 'center', color: 'rgba(var(--fg),0.35)', fontSize: 14, fontFamily: 'monospace' }}>
                 <ChatCircleDots size={34} style={{ margin: '0 auto 12px', display: 'block', opacity: 0.28 }} />
-                <div style={{ marginBottom: 4 }}>No conversations yet</div>
-                <div style={{ fontSize: 14, color: 'rgba(var(--fg),0.25)' }}>Open a profile and tap Message to start.</div>
+                <div style={{ marginBottom: 4 }}>{t('chat.none')}</div>
+                <div style={{ fontSize: 14, color: 'rgba(var(--fg),0.25)' }}>{t('chat.noneBody')}</div>
               </div>
             ) : conversations.map(conv => (
               <button key={conv.userId} onClick={() => openThread(conv.profile)}
@@ -279,7 +280,7 @@ export default function ChatPanel({ currentUser, onClose, initialRecipient, acce
                     <span style={{ fontSize: 12, fontFamily: 'monospace', color: 'rgba(var(--fg),0.35)', flexShrink: 0, marginLeft: 8 }}>{msgTime(conv.lastMessage?.created_at)}</span>
                   </div>
                   <div style={{ fontSize: 14, color: conv.unread > 0 ? 'rgba(var(--fg),0.62)' : 'rgba(var(--fg),0.38)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: 'monospace' }}>
-                    {conv.lastMessage?.from_user_id === currentUser.id ? 'You: ' : ''}{conv.lastMessage?.body || ''}
+                    {conv.lastMessage?.from_user_id === currentUser.id ? t('chat.you') : ''}{conv.lastMessage?.body || ''}
                   </div>
                 </div>
               </button>
@@ -305,7 +306,7 @@ export default function ChatPanel({ currentUser, onClose, initialRecipient, acce
           <div style={{ flex: 1, overflowY: 'auto', padding: '14px 14px 6px', background: isDark ? 'linear-gradient(180deg, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.28) 100%)' : '#ffffff' }}>
             {messages.length === 0 && (
               <div style={{ textAlign: 'center', padding: '36px 0', color: 'rgba(var(--fg),0.28)', fontSize: 14, fontFamily: 'monospace' }}>
-                Start the conversation
+                {t('chat.start')}
               </div>
             )}
             {messages.map((msg, i) => {
@@ -387,7 +388,7 @@ export default function ChatPanel({ currentUser, onClose, initialRecipient, acce
                             </div>
                             <div style={{ minWidth: 0, flex: 1 }}>
                               <div style={{ fontSize: 10, fontFamily: 'monospace', letterSpacing: '0.06em', marginBottom: 2, opacity: 0.45 }}>
-                                {isGone ? 'no longer available' : 'in response to'}
+                                {isGone ? t('chat.gone') : t('chat.inResponse')}
                               </div>
                               {(ref.artist || ref.title) && (
                                 <div style={{ fontSize: 12, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', opacity: 0.82 }}>
@@ -426,7 +427,7 @@ export default function ChatPanel({ currentUser, onClose, initialRecipient, acce
               value={input}
               onChange={e => setInput(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
-              placeholder="Message..."
+              placeholder={t('chat.ph')}
               rows={1}
               style={{ flex: 1, background: 'rgba(var(--fg),0.05)', border: '1px solid rgba(var(--fg),0.10)', borderRadius: 16, padding: '9px 14px', fontSize: 15, fontFamily: 'inherit', color: 'rgba(var(--fg),0.85)', resize: 'none', outline: 'none', lineHeight: 1.4, maxHeight: 90, overflowY: 'auto' }}
               onInput={e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 90) + 'px'; }}

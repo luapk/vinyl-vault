@@ -5,6 +5,7 @@ import {
 import { useWishlist } from '../hooks/useWishlist.js';
 import { countryLabel, DISCOGS_COUNTRIES } from '../lib/countryFlag.js';
 import { CODE_INPUT_PROPS } from '../lib/codeInput.js';
+import { t } from '../lib/i18n.js';
 
 // The Wishlist tab: records you want, and what each one actually costs.
 //
@@ -95,9 +96,9 @@ function TracePanel({ payload, isLight, onClear }) {
             separate two-column stat block, and a bullet, all saying the same
             two numbers. */}
         <div className="flex items-center gap-2 flex-wrap text-[10px] tracking-[0.2em] uppercase font-mono mb-3">
-          <span style={{ color: accent }}>{verdict.stance}</span>
+          <span style={{ color: accent }}>{t(`verdict.stance.${verdict.stance}`)}</span>
           <span className="text-white/20">/</span>
-          <span className="text-white/40">{market.totalListings} listed</span>
+          <span className="text-white/40">{t('verdict.listed', { count: market.totalListings })}</span>
           <span className="text-white/20">/</span>
           <span className="text-white/40">{pressings.total} pressing{pressings.total === 1 ? '' : 's'}</span>
         </div>
@@ -114,7 +115,7 @@ function TracePanel({ payload, isLight, onClear }) {
                 </span>
               )}
               <span className="text-[34px] leading-none font-display tabular-nums">{money(cost.total)}</span>
-              <span className="text-[11px] font-mono text-white/35">landed</span>
+              <span className="text-[11px] font-mono text-white/35">{t('wish.landed')}</span>
             </div>
             <div className="text-[11.5px] text-white/35 mt-1.5">
               {cost.gradeNote}{cost.domestic ? '' : ` · ${cost.corridor} origin`}
@@ -133,26 +134,26 @@ function TracePanel({ payload, isLight, onClear }) {
               <div className="mt-2.5 flex flex-col gap-1.5">
                 <div className="flex items-baseline gap-2 text-[12.5px]">
                   <span className="w-2 h-2 rounded-full shrink-0 self-center" style={{ background: accent }} />
-                  <span className="text-white/55">The record</span>
+                  <span className="text-white/55">{t('wish.record')}</span>
                   <span className="flex-1 border-b border-dashed self-end mb-1" style={{ borderColor: 'rgba(var(--fg),0.10)' }} />
                   <span className="font-mono tabular-nums text-white/80">{money(split.item)}</span>
                 </div>
                 <div className="flex items-baseline gap-2 text-[12.5px]">
                   <span className="w-2 h-2 rounded-full shrink-0 self-center" style={{ background: neutral }} />
-                  <span className="text-white/55">Getting it here</span>
+                  <span className="text-white/55">{t('wish.freight')}</span>
                   <span className="flex-1 border-b border-dashed self-end mb-1" style={{ borderColor: 'rgba(var(--fg),0.10)' }} />
                   <span className="font-mono tabular-nums text-white/80">{money(split.friction)}</span>
                 </div>
                 {split.parts.length > 0 && (
                   <div className="text-[10.5px] font-mono text-white/28 pl-4 leading-relaxed">
-                    {split.parts.map(x => `${x.label} ${money(x.value)}`).join('  ·  ')}
+                    {split.parts.map(x => `${t(`fee.${x.label}`)} ${money(x.value)}`).join('  ·  ')}
                   </div>
                 )}
               </div>
             </div>}
           </>
         ) : (
-          <div className="text-[19px] font-display">{verdict.headline}</div>
+          <div className="text-[19px] font-display">{verdict.headlineKey ? t(verdict.headlineKey.key, verdict.headlineKey.vars) : verdict.headline}</div>
         )}
       </div>
 
@@ -160,21 +161,21 @@ function TracePanel({ payload, isLight, onClear }) {
       <div className="grid grid-cols-3" style={{ borderTop: `1px solid ${line}` }}>
         {[
           floorCost
-            ? { k: 'Cheapest', v: money(floorCost.total), sub: 'grade not stated' }
-            : { k: 'Cheapest', v: '--', sub: 'none listed' },
+            ? { k: t('wish.cheapest'), v: money(floorCost.total), sub: t('wish.gradeNot') }
+            : { k: t('wish.cheapest'), v: '--', sub: t('wish.noneListed') },
           cost
-            ? { k: 'To hand', v: `${cost.daysMin}-${cost.daysMax}`, sub: 'days' }
-            : { k: 'To hand', v: '--', sub: '' },
+            ? { k: t('wish.toHand'), v: `${cost.daysMin}-${cost.daysMax}`, sub: t('wish.days') }
+            : { k: t('wish.toHand'), v: '--', sub: '' },
           {
-            k: 'Returns',
-            v: { strong: 'Easy', fair: 'Fair', weak: 'Hard' }[recourse.level],
-            sub: { strong: 'UK rights', fair: 'postage on you', weak: 'costly to send back' }[recourse.level],
+            k: t('wish.returns'),
+            v: t(`wish.ret.${recourse.level}`),
+            sub: t(`wish.retSub.${recourse.level}`),
           },
-        ].map((t, i) => (
-          <div key={t.k} className="px-3 py-3" style={i < 2 ? { borderRight: `1px solid ${line}` } : undefined}>
-            <div className="text-[9.5px] tracking-[0.18em] uppercase font-mono text-white/28 mb-1.5">{t.k}</div>
-            <div className="text-[16px] font-display leading-none tabular-nums">{t.v}</div>
-            <div className="text-[10px] font-mono text-white/28 mt-1 leading-tight">{t.sub}</div>
+        ].map((tk, i) => (
+          <div key={tk.k} className="px-3 py-3" style={i < 2 ? { borderRight: `1px solid ${line}` } : undefined}>
+            <div className="text-[9.5px] tracking-[0.18em] uppercase font-mono text-white/28 mb-1.5">{tk.k}</div>
+            <div className="text-[16px] font-display leading-none tabular-nums">{tk.v}</div>
+            <div className="text-[10px] font-mono text-white/28 mt-1 leading-tight">{tk.sub}</div>
           </div>
         ))}
       </div>
@@ -184,7 +185,7 @@ function TracePanel({ payload, isLight, onClear }) {
       {market.conditions.length > 0 && (
         <div className="px-4 py-3" style={{ borderTop: `1px solid ${line}` }}>
           <div className="text-[9.5px] tracking-[0.18em] uppercase font-mono text-white/28 mb-2">
-            Sells for{market.currency ? `, in ${market.currency}` : ''}
+            {market.currency ? t('wish.sellsIn', { cur: market.currency }) : t('wish.sells')}
           </div>
           <div className="flex flex-wrap gap-1.5">
             {market.conditions.map(c => (
@@ -203,7 +204,9 @@ function TracePanel({ payload, isLight, onClear }) {
       {verdict.notes.length > 0 && (
         <div className="px-4 py-3 flex flex-col gap-1.5" style={{ borderTop: `1px solid ${line}` }}>
           {verdict.notes.map((n, i) => (
-            <div key={i} className="text-[12.5px] leading-relaxed text-white/45">{n}</div>
+            <div key={i} className="text-[12.5px] leading-relaxed text-white/45">
+              {verdict.noteKeys?.[i] ? t(verdict.noteKeys[i].key, verdict.noteKeys[i].vars) : n}
+            </div>
           ))}
         </div>
       )}
@@ -221,7 +224,7 @@ function TracePanel({ payload, isLight, onClear }) {
               color: forSale ? (isLight ? '#ffffff' : '#08080c') : 'rgba(var(--fg),0.55)',
               border: forSale ? 'none' : '1px solid rgba(var(--fg),0.16)',
             }}>
-            {forSale ? 'Buy now on Discogs' : 'See it on Discogs'}
+            {forSale ? t('wish.buy') : t('wish.see')}
             <ArrowUpRight size={14} weight="bold" />
           </a>
         )}
@@ -230,13 +233,13 @@ function TracePanel({ payload, isLight, onClear }) {
             figures on the card now, so only the caveat itself is left. */}
         <div className="mt-3 flex items-baseline justify-between gap-3 flex-wrap">
           <div className="text-[10px] font-mono text-white/25 min-w-0 leading-relaxed">
-            Estimate, not a quote. Discogs reports where a pressing was made, not where this copy is.
+            {t('wish.caveat')}
             <br />{sources.join(' · ')} · {timeAgo(checkedAt)}
           </div>
           <button onClick={onClear}
             className="text-[10px] font-mono text-white/25 hover:text-white/60 transition-colors shrink-0"
             style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
-            Clear
+            {t('wish.clear')}
           </button>
         </div>
       </div>
@@ -272,7 +275,7 @@ function WishlistRow({ item, trace, tracing, isLight, canTrace, onTrace, onRemov
           </div>
           {!item.releaseId && (
             <div className="text-[11px] font-mono mt-1.5" style={{ color: accent }}>
-              Cold case. Nothing matched this yet, so there is nothing to trace.
+              {t('wish.cold')}
             </div>
           )}
         </div>
@@ -282,8 +285,8 @@ function WishlistRow({ item, trace, tracing, isLight, canTrace, onTrace, onRemov
             <button
               onClick={() => (canTrace ? onTrace(item) : onTrace(item, true))}
               disabled={tracing}
-              aria-label={trace ? 'Trace again' : 'Trace this record'}
-              title={canTrace ? (trace ? 'Trace again' : 'Trace this record') : 'Trace is a Resident feature'}
+              aria-label={trace ? t('wish.traceAgain') : t('wish.trace')}
+              title={canTrace ? (trace ? t('wish.traceAgain') : t('wish.trace')) : t('wish.traceLocked')}
               className="w-10 h-10 rounded-full flex items-center justify-center transition-all hover:brightness-110"
               style={{
                 background: tracing ? 'transparent' : (isLight ? '#08080c' : ACID),
@@ -314,8 +317,8 @@ function WishlistRow({ item, trace, tracing, isLight, canTrace, onTrace, onRemov
         <div className="mt-3.5 rounded-2xl px-4 py-6 flex flex-col items-center gap-3"
           style={{ border: '1px solid rgba(var(--fg),0.09)', background: 'rgba(var(--fg),0.02)' }}>
           <Radar size={56} colour={accent} />
-          <div className="text-[12px] font-mono tracking-[0.16em] uppercase text-white/35">Sweeping</div>
-          <div className="text-[12px] text-white/30">Pressings, live listings and what it lands at</div>
+          <div className="text-[12px] font-mono tracking-[0.16em] uppercase text-white/35">{t('wish.sweeping')}</div>
+          <div className="text-[12px] text-white/30">{t('wish.sweepingSub')}</div>
         </div>
       )}
 
@@ -325,7 +328,7 @@ function WishlistRow({ item, trace, tracing, isLight, canTrace, onTrace, onRemov
             className="mt-3 flex items-center gap-1.5 text-[11px] font-mono tracking-[0.14em] uppercase text-white/30 hover:text-white/55 transition-colors"
             style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
             {open ? <CaretDown size={11} /> : <CaretRight size={11} />}
-            {open ? 'Hide result' : `Result · ${trace.cost ? money(trace.cost.total) : 'no listings'}`}
+            {open ? t('wish.hide') : t('wish.result', { v: trace.cost ? money(trace.cost.total) : t('wish.noListings') })}
           </button>
           {open && <TracePanel payload={trace} isLight={isLight} onClear={() => onClear(item.id)} />}
         </>
@@ -372,7 +375,7 @@ export default function WishlistView({ userId, accessToken, isLight, canTrace, o
       if (!res.ok) throw new Error(data.error || `Search failed (${res.status})`);
       setResults(data.matches || []);
     } catch (err) {
-      setError(`${err.message} Try again in a moment.`);
+      setError(t('wish.searchErr', { message: err.message }));
     }
     setSearching(false);
   };
@@ -404,13 +407,12 @@ export default function WishlistView({ userId, accessToken, isLight, canTrace, o
   return (
     <div className="pt-8 md:pt-12 max-w-3xl mx-auto w-full" style={{ animation: 'fadeUp 0.4s ease-out' }}>
       <div className="mb-7 md:mb-9">
-        <div className="text-[13px] tracking-[0.35em] uppercase mb-4 text-white/30 font-mono">Wishlist</div>
+        <div className="text-[13px] tracking-[0.35em] uppercase mb-4 text-white/30 font-mono">{t('nav.wishlist')}</div>
         <h1 className="text-[34px] md:text-[46px] leading-[0.98] mb-3 font-display tracking-tight">
-          Track down<br /><span className="text-white/35">the records you need.</span>
+          {t('wish.headA')}<br /><span className="text-white/35">{t('wish.headB')}</span>
         </h1>
         <p className="text-white/45 text-sm max-w-lg leading-relaxed">
-          Add what you are hunting, then trace it. You get the pressings that exist, what is for sale,
-          and the price with shipping, VAT and fees already in it.
+          {t('wish.intro')}
         </p>
       </div>
 
@@ -418,19 +420,19 @@ export default function WishlistView({ userId, accessToken, isLight, canTrace, o
           because a catalogue number scrawled on a white label is the commonest
           thing a collector actually has to go on. */}
       <form onSubmit={search} className="flex flex-col gap-3 mb-7">
-        <div className="text-[11px] tracking-[0.22em] uppercase font-mono text-white/30">Type what you can read</div>
+        <div className="text-[11px] tracking-[0.22em] uppercase font-mono text-white/30">{t('manual.title')}</div>
         <div className="grid sm:grid-cols-2 gap-3">
-          <input value={artist} onChange={e => setArtist(e.target.value)} placeholder="Artist"
-            aria-label="Artist"
+          <input value={artist} onChange={e => setArtist(e.target.value)} placeholder={t('sort.artist')}
+            aria-label={t('sort.artist')}
             className="w-full rounded-full px-4 py-2.5 text-[15px] font-mono text-white/75 placeholder-white/25 outline-none transition-all" style={fieldStyle} />
-          <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Release or track title"
-            aria-label="Release or track title"
+          <input value={title} onChange={e => setTitle(e.target.value)} placeholder={t('wish.titlePh')}
+            aria-label={t('wish.titlePh')}
             className="w-full rounded-full px-4 py-2.5 text-[15px] font-mono text-white/75 placeholder-white/25 outline-none transition-all" style={fieldStyle} />
-          <input value={catno} onChange={e => setCatno(e.target.value)} placeholder="Catalogue number"
-            aria-label="Catalogue number" {...CODE_INPUT_PROPS}
+          <input value={catno} onChange={e => setCatno(e.target.value)} placeholder={t('manual.catno')}
+            aria-label={t('manual.catno')} {...CODE_INPUT_PROPS}
             className="w-full rounded-full px-4 py-2.5 text-[15px] font-mono text-white/75 placeholder-white/25 outline-none transition-all" style={fieldStyle} />
-          <input value={country} onChange={e => setCountry(e.target.value)} placeholder="Country"
-            aria-label="Country" list="vv-wishlist-countries" autoComplete="off"
+          <input value={country} onChange={e => setCountry(e.target.value)} placeholder={t('list.country')}
+            aria-label={t('list.country')} list="vv-wishlist-countries" autoComplete="off"
             className="w-full rounded-full px-4 py-2.5 text-[15px] font-mono text-white/75 placeholder-white/25 outline-none transition-all" style={fieldStyle} />
           <datalist id="vv-wishlist-countries">
             {DISCOGS_COUNTRIES.map(c => <option key={c} value={c} />)}
@@ -439,13 +441,13 @@ export default function WishlistView({ userId, accessToken, isLight, canTrace, o
         <div className="flex items-center gap-3">
           <button type="submit" disabled={!canSearch || searching}
             className="vv-search-btn inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-[14px] tracking-[0.1em] uppercase font-mono transition-all disabled:opacity-40">
-            <MagnifyingGlass size={14} weight="bold" />{searching ? 'Searching...' : 'Find it'}
+            <MagnifyingGlass size={14} weight="bold" />{searching ? t('common.searching') : t('wish.find')}
           </button>
           {results && (
             <button type="button" onClick={() => { setResults(null); setError(null); }}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-[13px] tracking-[0.1em] uppercase font-mono transition-colors"
               style={{ background: 'transparent', border: '1px solid rgba(var(--fg),0.14)', color: 'rgba(var(--fg),0.55)', cursor: 'pointer' }}>
-              <X size={12} /> Clear
+              <X size={12} /> {t('wish.clear')}
             </button>
           )}
         </div>
@@ -456,7 +458,7 @@ export default function WishlistView({ userId, accessToken, isLight, canTrace, o
       {results && (
         <div className="mb-8">
           <div className="text-[11px] tracking-[0.22em] uppercase font-mono text-white/30 mb-3">
-            {results.length ? `${results.length} match${results.length === 1 ? '' : 'es'}. Pick the pressing you want` : 'No match'}
+            {results.length ? t('wish.matches', { count: results.length }) : t('wish.noMatch')}
           </div>
           {results.length > 0 ? (
             <div className="grid sm:grid-cols-2 gap-2.5">
@@ -486,9 +488,9 @@ export default function WishlistView({ userId, accessToken, isLight, canTrace, o
             <button onClick={pinUnmatched}
               className="w-full p-4 rounded-2xl text-left transition-all hover:brightness-110"
               style={{ background: 'rgba(var(--fg),0.045)', border: '1px solid rgba(var(--fg),0.09)', cursor: 'pointer' }}>
-              <div className="text-[15px] font-display">Add it anyway</div>
+              <div className="text-[15px] font-display">{t('wish.anyway')}</div>
               <div className="text-[12px] text-white/40 mt-0.5">
-                Keeps what you typed as a cold case. Trace needs a matched release, so this one waits until it resolves.
+                {t('wish.anywayBody')}
               </div>
             </button>
           )}
@@ -499,33 +501,31 @@ export default function WishlistView({ userId, accessToken, isLight, canTrace, o
 
       {syncOff && (
         <p className="text-[12px] font-mono text-white/30 mb-5">
-          Saving on this device only. The wishlist tables have not been created on the database yet.
+          {t('wish.localOnly')}
         </p>
       )}
 
       {cacheFull && (
         <p className="text-[12px] font-mono mb-5" style={{ color: isLight ? '#b3261e' : '#fca5a5' }}>
-          This device is out of storage, so the newest additions may not survive a reload.
-          Clearing some traced results will free space.
+          {t('wish.full')}
         </p>
       )}
 
       {/* The list */}
       {loading && items.length === 0 ? (
-        <p className="text-[13px] font-mono text-white/25">Loading...</p>
+        <p className="text-[13px] font-mono text-white/25">{t('common.loading')}</p>
       ) : items.length === 0 ? (
         <div className="rounded-2xl p-6 text-center" style={{ background: 'rgba(var(--fg),0.03)', border: '1px dashed rgba(var(--fg),0.12)' }}>
           <div className="flex justify-center mb-3"><Radar size={40} colour={accent} /></div>
-          <div className="text-[17px] font-display mb-1">Nothing on the hunt yet</div>
+          <div className="text-[17px] font-display mb-1">{t('wish.empty')}</div>
           <p className="text-[13px] text-white/40 max-w-sm mx-auto leading-relaxed">
-            Add a record above. Once it is on the list, the crosshair traces it: every pressing,
-            every copy for sale, and the real price to your door.
+            {t('wish.emptyBody')}
           </p>
         </div>
       ) : (
         <div className="flex flex-col gap-3">
           <div className="text-[11px] tracking-[0.22em] uppercase font-mono text-white/30">
-            {items.length} on the hunt
+            {t('wish.n', { count: items.length })}
           </div>
           {items.map(item => (
             <WishlistRow
