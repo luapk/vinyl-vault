@@ -417,12 +417,16 @@ why each one is load-bearing:
   clear the lowest a record reaches at full tilt), which is what puts the
   arrows back above the fold on a Pixel-size screen.
 - **The stack stands on the same gloss floor as the cover flow**, with a
-  shorter reflection (`REFLECT_ISO`, 0.2 of a sleeve, at 0.3). The stage
+  shorter reflection (`REFLECT_ISO`, 0.2 of a sleeve, at 0.55). The stage
   gains `ISO_FLOOR` (0.11 of a sleeve) of floor and the records are lifted
   by the same amount: they are anchored to the stage's bottom edge, so adding
-  height alone moved them down with it and cut nothing less. The bottom of
-  the stage fades to `rgb(var(--bg))`, and the acid glow that ended in a
-  visible box there is off in live mode. `collection-carousel.spec.mjs`
+  height alone moved them down with it and cut nothing less. The acid glow that ended in a
+  visible box there is off in live mode. **Nothing washes over the bottom of
+  the stage any more.** A fade to the page colour used to sit OVER the
+  records: on dark it passed for shadow, on light it was a cream blur across
+  the foot of every sleeve. Reflections now fade to nothing inside their own
+  box (`REFLECT_MASK`), the box ends inside the stage, and the floor's gloss
+  comes from a faint sheen BEHIND the records (`data-dig-floor`). `collection-carousel.spec.mjs`
   asserts no reflection overhangs the stage, pulled out or slotted back, and
   that the arrows stay above the fold.
 - **Covers keep `alt` = the title.** Specs across the suite find records by
@@ -454,10 +458,12 @@ rather than covering a live copy of it.
   has always been drawn. The perspective is deliberately weak
   (`FLOW_PERSPECTIVE`, 4 sleeves), so the outermost covers stay readable. Sideways drags only, with less travel per record (`FLOW_DRAG`).
 - **The cover flow stands on a gloss floor.** Each sleeve carries its own
-  reflection (a flipped copy of the cover under it, at 0.24 and masked out),
+  reflection (a flipped copy of the cover under it, at 0.5 and masked out,
+  `REFLECT_FLOW` 0.26 of a sleeve so it ends inside the in-page stage),
   inside the sleeve's element so it turns and stacks with it; it is
-  `aria-hidden` and takes no taps. The bottom 30% of the stage fades to
-  `rgb(var(--bg))`, and the stage has no acid glow and, full screen, no
+  `aria-hidden` and takes no taps. There is no fade laid over the floor
+  (see the angled stack above for why), a sheen line and pool under the row
+  make it read as gloss, and the stage has no acid glow and, full screen, no
   rounded corners: the glow stopped dead at the stage's edge and showed as a
   seam above the caption. Specs that want the cover itself select
   `[data-dig-i] > div:not([aria-hidden])`, not `:last-child`.
@@ -1128,14 +1134,24 @@ no longer has is not asked about twice.
   - An empty collection shows **no counter at all** rather than a zero.
   - The labels are calendar days, not elapsed hours, so a record saved four
     minutes before midnight reads as "Yesterday" the moment the date turns.
-  - The number is sized for the longest it can be (96px to three digits, 76
-    to five, 58 beyond), and `stress/home.spec.mjs` checks a five-figure
-    collection still fits beside the date at 360px.
-- **Acid marks the primary action, not every action.** Scan is the one acid
-  object, a full-width pill; Photos, File and Search are equal outline pills
-  beneath it. On the light page acid cannot carry text (1.1:1), so the pill is
-  ink with paper type and the acid moves to the camera disc, which sits on
-  ink. The File pill is gated on Selector and shows a lock rather than
+  - The number is an OUTLINE in Fraunces 900 (SOFT 100, opsz 144), picked
+    over four other serifs auditioned the same way; Instrument Serif has one
+    weight and goes spindly as an outline. **Do not draw it as
+    `color: transparent` plus `-webkit-text-stroke`**: Fraunces is a variable
+    font with overlapping contours, and a bare stroke draws every overlap as
+    a stray line through the glyph. The fill is the page colour painted over
+    a 4px stroke (`paint-order: stroke fill`), which hides the overlaps and
+    leaves 2px of outline.
+  - It is sized for the longest it can be (150px to three characters, 112 to
+    five, 88 beyond), and `stress/home.spec.mjs` checks "12,345" still fits a
+    360px screen. The line under it wraps rather than truncating.
+- **Acid marks the primary action, not every action, and never appears on
+  the light page.** Scan is the one filled object, a full-width block; Photos,
+  File and Search are three equal outlined tiles beneath it, each a title and
+  a short line. In light mode Scan is ink with white type and there is no
+  acid anywhere on the screen; acid is dark mode only. The four share one
+  stroke icon set (`AddIcon`, `VinylVault.jsx`) rather than mixing glyphs
+  from different libraries. The File pill is gated on Selector and shows a lock rather than
   disappearing: a way in going missing is worse than one naming its price.
 - **A list can be pasted, not just uploaded**: the account panel's import
   section takes a pasted list in the same formats as a file, because on a phone

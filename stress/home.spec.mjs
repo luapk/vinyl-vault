@@ -66,19 +66,21 @@ test('the state rule fills in once there are records, and never truncates', asyn
   await expect(counter).toBeVisible();
   await expect(counter.getByText(/^3$/)).toBeVisible();
   await expect(counter.getByText(/Records in the crate/i)).toBeVisible();
-  await expect(counter.getByText(/^Today$/)).toBeVisible();
+  await expect(counter.locator('[data-home-last]')).toHaveText('Today');
 
   // A three-record collection is a short number and would hide an overflow
   // that a real collection hits. Measure the longest the counter can be.
-  const fit = await page.evaluate(() => {
+  const fit = await page.evaluate(async () => {
+    await document.fonts.ready;
     const row = document.querySelector('[data-home-counter]');
-    const num = row.firstElementChild.firstElementChild;
+    const num = row.querySelector('[data-home-count]');
     num.textContent = '12,345';
-    num.style.fontSize = '76px';            // what the counter picks for five digits
-    const date = row.lastElementChild.lastElementChild;
+    num.style.fontSize = '88px';            // what the counter picks for six characters
+    const date = row.querySelector('[data-home-last]');
     date.textContent = 'Yesterday';
-    return { rowOverflows: row.scrollWidth > row.clientWidth,
-             countTruncated: num.scrollWidth > num.clientWidth };
+    const meta = date.closest('div');
+    return { rowOverflows: row.scrollWidth > row.clientWidth || meta.scrollWidth > meta.clientWidth,
+             countTruncated: num.getBoundingClientRect().right > row.getBoundingClientRect().right + 1 };
   });
   expect(fit.rowOverflows).toBe(false);
   expect(fit.countTruncated).toBe(false);

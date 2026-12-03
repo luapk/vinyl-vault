@@ -32,7 +32,11 @@ const SETTLE_MS = 450;        // rest this long on a record and its disc slides 
 const DISC_SHOW_MS = 1300;    // how long the disc stays out before it slides home
 const SLOT_BACK_MS = 2000;    // untouched this long, the record slots back into the row
 const REFLECT_ISO = 0.2;      // the angled stack's reflection, as a fraction of the sleeve
-const ISO_FLOOR = 0.11;       // extra floor under the live stack, so its reflections are not cut
+const ISO_FLOOR = 0.11;
+const REFLECT_FLOW = 0.26;     // cover flow's reflection; ends inside the in-page stage (0.44 + 0.26 < 0.725)
+// Strong at the foot of the sleeve, gone well before the end of its box, so
+// no edge of the box can ever show.
+const REFLECT_MASK = 'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.45) 30%, rgba(0,0,0,0.12) 65%, rgba(0,0,0,0) 92%)';       // extra floor under the live stack, so its reflections are not cut
 const ISO_THICK = 0.035;      // sleeve thickness in the angled stack, as a fraction of S
 
 const NOTCH = 50;             // one wheel event this big is a mouse notch: one record
@@ -589,6 +593,15 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
         {/* The scene is itself a plane in 3D, so part of a record turned toward
             the camera ends up BEHIND it: without pointer-events none it swallowed
             taps on the middle of the pulled record. Only the records take them. */}
+        {(flow || (iso && live)) && <div aria-hidden="true" data-dig-floor="" style={{
+          position: 'absolute', left: 0, right: 0, pointerEvents: 'none',
+          ...(flow ? { top: `calc(50% + ${Math.round(S * 0.44)}px)`, height: Math.round(S * 0.4) }
+                   : { bottom: 0, height: Math.round(S * (0.3 + ISO_FLOOR + 0.1)) }),
+          background: 'radial-gradient(ellipse 55% 70% at 50% 0%, rgba(var(--fg),0.09), rgba(var(--fg),0.03) 55%, transparent 80%)',
+        }}>
+          {flow && <div style={{ position: 'absolute', left: '8%', right: '8%', top: 0, height: 1,
+            background: 'linear-gradient(90deg, transparent, rgba(var(--fg),0.22), transparent)' }} />}
+        </div>}
         <div ref={sceneRef} data-dig-scene="" style={iso ? {
           position: 'absolute', inset: 0, transformStyle: 'preserve-3d', pointerEvents: 'none',
           // Turned less than a true isometric so the covers sit more face-on:
@@ -647,19 +660,20 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
                     </div>}
                 <div data-shade style={{ position: 'absolute', inset: 0, background: '#000', opacity: 0, pointerEvents: 'none' }} />
               </div>
-              {/* Cover flow stands on a gloss floor: each sleeve's reflection
-                  hangs under it, flipped, faint, and fading out, and it rides
-                  the sleeve's own transform so it turns with it. */}
+              {/* Both carousels stand on a gloss floor: each sleeve's
+                  reflection hangs under it, flipped and fading out, and it
+                  rides the sleeve's own transform so it turns with it. It is
+                  meant to read as a polished surface, so it starts strong
+                  (0.5 at the sleeve's foot) and falls away fast. */}
               {(flow || iso) && r.coverUrl && (
                 <div aria-hidden="true" style={{
                   // In the angled stack the floor is short: the stage ends
                   // 0.3 of a sleeve under the records and the record details
                   // come up into the last 0.12 of it, so the reflection is
                   // kept to what that leaves and fades out inside it.
-                  position: 'absolute', left: 0, top: '100%', marginTop: 3, width: '100%', height: S * (flow ? 0.42 : REFLECT_ISO),
-                  overflow: 'hidden', borderRadius: 5, pointerEvents: 'none', opacity: flow ? 0.24 : 0.3,
-                  WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.9), rgba(0,0,0,0) 85%)',
-                  maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.9), rgba(0,0,0,0) 85%)',
+                  position: 'absolute', left: 0, top: '100%', marginTop: 2, width: '100%', height: S * (flow ? REFLECT_FLOW : REFLECT_ISO),
+                  overflow: 'hidden', borderRadius: 5, pointerEvents: 'none', opacity: flow ? 0.5 : 0.55,
+                  WebkitMaskImage: REFLECT_MASK, maskImage: REFLECT_MASK,
                 }}>
                   <img src={r.coverUrl} alt="" draggable={false} decoding="async" loading={near ? 'eager' : 'lazy'}
                     style={{ position: 'absolute', left: 0, top: 0, width: S, height: S, objectFit: 'cover', display: 'block', transform: 'scaleY(-1)' }} />
@@ -670,13 +684,15 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
         })}
         </div>
 
-        {/* The floor fades into the page: the bottom of the stage goes to
-            the page's own colour, so the reflections melt away and there is no
-            line where the stage ends. */}
-        {(flow || (iso && live)) && <div aria-hidden="true" style={{
-          position: 'absolute', zIndex: 1, left: 0, right: 0, bottom: 0, height: flow ? '30%' : S * 0.32, pointerEvents: 'none',
-          background: 'linear-gradient(to bottom, rgba(var(--bg), 0) 0%, rgba(var(--bg), 0.85) 65%, rgb(var(--bg)) 100%)',
-        }} />}
+        {/* No wash over the bottom of the stage. One used to fade it to the
+            page colour, and it sat OVER the records: on the dark page it read
+            as shadow, on the light page as a cream blur across the foot of
+            every sleeve. The reflections now fade to nothing inside their own
+            box, and that box ends inside the stage, so there is no edge left
+            for a wash to hide. What the floor gets instead is a sheen: a
+            faint pool of light under the records, behind them in the paint
+            order, which is what makes the surface read as gloss rather than
+            as nothing. */}
 
         {/* The back of the crate recedes into the page rather than being cut
             off by the stage edge mid-cover. */}

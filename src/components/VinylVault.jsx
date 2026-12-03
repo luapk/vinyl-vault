@@ -1842,6 +1842,41 @@ function SaveConfirmation({ release, accentRGB }) {
 // icon tiles cannot drift away from it.
 const ACID = '#CAFE04';
 
+// The home screen's four ways in share one icon set, drawn here rather than
+// borrowed from the icon libraries: the old row mixed a grid, an export arrow
+// and a magnifier from different families, and read as three unrelated
+// glyphs. Each is a 24-unit stroke drawing in currentColor.
+//   scan   a viewfinder framing a record
+//   photos a stack of pictures
+//   import a document with an arrow coming out of it
+//   search a magnifier
+function AddIcon({ kind, size = 24 }) {
+  const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+    strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, style: { flexShrink: 0 } };
+  if (kind === 'scan') return (
+    <svg {...common}><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r="1" /></svg>);
+  if (kind === 'photos') return (
+    <svg {...common}><rect x="7" y="7" width="14" height="14" rx="2" /><path d="M17 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2" /><path d="M7 17l4-4 3 3 2-2 5 5" /></svg>);
+  if (kind === 'import') return (
+    <svg {...common}><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M12 17v-6M9 14l3-3 3 3" /></svg>);
+  return (
+    <svg {...common}><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></svg>);
+}
+
+function addTileStyle(delay) {
+  return { height: 104, padding: 14, borderRadius: 16, border: '1.5px solid rgba(var(--fg),0.18)',
+    color: 'rgb(var(--fg))', animationDelay: delay, boxSizing: 'border-box' };
+}
+
+function AddTileText({ title, sub }) {
+  return (
+    <span className="block min-w-0">
+      <span className="block text-[15px] font-bold leading-tight truncate">{title}</span>
+      <span className="block text-[12px] leading-tight truncate mt-0.5" style={{ color: 'rgba(var(--fg),0.6)' }}>{sub}</span>
+    </span>
+  );
+}
+
 function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateRecord, onRemoveRecord, userId, onReload, accentRGB, greeting, collection = [], onManual, showCamera, setShowCamera, canImport = true, onUpsell }) {
   const isLight = document.documentElement.getAttribute('data-theme') === 'light';
   // What the scan card's bottom rule says. Recomputed only when the
@@ -1950,66 +1985,66 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
       </div>
 
       {/* The counter and the four ways in.
-          The collection is the hero: its size, set big in the display serif,
-          and the day it last grew. That is the one thing on this screen only
-          this person's crate can say, where the old layout spent its biggest
-          panel on an icon and six words. An empty collection shows no counter
-          at all rather than a zero.
-          Scan is the one acid object, a full-width pill; the other three are
-          outline pills of equal weight beneath it. Acid never carries text on
-          the light page (1.1:1), so there the pill is ink with paper type and
-          the acid moves to the camera disc, which sits on ink. */}
+          The collection is the hero: its size, set as an OUTLINE in Fraunces
+          at its heaviest (900, SOFT 100, opsz 144), with the day it last grew
+          on the line beneath. Instrument Serif, the heading face, has one
+          weight only and goes spindly as an outline. An empty collection shows
+          no counter at all rather than a zero.
+          The outline is NOT `color: transparent` plus a stroke: Fraunces is a
+          variable font with overlapping contours, and a bare stroke draws
+          every overlap as a stray line through the glyph (worst on the 4).
+          The fill is the page colour, painted OVER the stroke
+          (`paint-order: stroke fill`), so the inner half of the 4px stroke and
+          every overlap disappear under it and 2px of outline is left.
+          Scan is the one filled object. Light mode carries no acid at all:
+          ink with paper type there, acid with ink type only in dark. */}
       <div className="max-w-xl mx-auto w-full">
         {stats.count > 0 && (() => {
           const n = fmtNum(stats.count);
           // Sized to the longest it can be, not to the test data: a
-          // five-figure collection must still fit beside the date at 360px.
-          const size = n.length <= 3 ? 96 : n.length <= 5 ? 76 : 58;
+          // six-character count ("12,345") must still fit a 360px screen.
+          const size = n.length <= 3 ? 150 : n.length <= 5 ? 112 : 88;
           return (
-            <div data-home-counter="" className="vv-add-card flex items-end justify-between gap-4 mb-6"
-              style={{ padding: '18px 0 16px', borderTop: '1px solid rgba(var(--fg),0.12)', borderBottom: '1px solid rgba(var(--fg),0.12)' }}>
-              <div className="min-w-0">
-                <div className="font-display tabular-nums" style={{ fontSize: size, lineHeight: 0.8, letterSpacing: '-0.04em' }}>{n}</div>
-                <div className="mt-3 text-[11px] tracking-[0.2em] uppercase font-mono" style={{ color: 'rgba(var(--fg),0.6)' }}>
-                  {t('home.counterLabel', { count: stats.count })}
-                </div>
+            <div data-home-counter="" className="vv-add-card mb-6">
+              <div data-home-count="" className="tabular-nums whitespace-nowrap"
+                style={{ fontFamily: "'Fraunces', 'Instrument Serif', Georgia, serif", fontWeight: 900,
+                  fontVariationSettings: "'opsz' 144, 'SOFT' 100", fontVariantNumeric: 'lining-nums tabular-nums',
+                  fontSize: size, lineHeight: 0.85, letterSpacing: '0.04em', marginLeft: -3,
+                  color: 'rgb(var(--bg))', WebkitTextStroke: '4px rgb(var(--fg))', paintOrder: 'stroke fill' }}>{n}</div>
+              {/* Wraps rather than truncates: "Records in the crate" plus a month
+                  and year is wider than a 360px screen in German. */}
+              <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[11px] tracking-[0.16em] uppercase font-mono" style={{ color: 'rgba(var(--fg),0.6)' }}>
+                <span>{t('home.counterLabel', { count: stats.count })}</span>
+                {stats.lastAdded && (
+                  <span className="shrink-0 whitespace-nowrap">{t('home.lastAddedLabel')} <span data-home-last="" style={{ color: 'rgb(var(--fg))', fontWeight: 700 }}>{stats.lastAdded}</span></span>
+                )}
               </div>
-              {stats.lastAdded && (
-                <div className="text-right shrink-0 pb-0.5">
-                  <div className="text-[11px] tracking-[0.2em] uppercase font-mono" style={{ color: 'rgba(var(--fg),0.6)' }}>{t('home.lastAddedLabel')}</div>
-                  <div className="mt-1.5 font-display text-[24px] leading-none">{stats.lastAdded}</div>
-                </div>
-              )}
             </div>
           );
         })()}
 
         <button type="button" onClick={() => setShowCamera(true)} aria-label={t('home.scanAria')}
-          className="vv-add-card w-full flex items-center gap-3.5 rounded-full text-left transition-all hover:brightness-110 active:scale-[0.98]"
-          style={{ height: 72, padding: '0 10px 0 26px', border: 'none', cursor: 'pointer',
-            background: isLight ? '#08080c' : ACID, color: isLight ? '#f8f6f0' : '#08080c',
+          className="vv-add-card w-full flex items-center gap-4 text-left transition-all hover:brightness-110 active:scale-[0.98]"
+          style={{ height: 72, padding: '0 20px', borderRadius: 16, border: 'none', cursor: 'pointer',
+            background: isLight ? '#08080c' : ACID, color: isLight ? '#ffffff' : '#08080c',
             boxShadow: isLight ? 'none' : '0 18px 44px -22px rgba(202,254,4,0.55)' }}>
+          <AddIcon kind="scan" size={30} />
           <span className="flex-1 min-w-0 flex flex-col">
-            <span className="font-display text-[27px] leading-none tracking-[-0.015em] truncate">{t('home.scanTitle')}</span>
-            <span className="mt-1 text-[13px] truncate" style={{ opacity: 0.72 }}>{t('home.scanSub')}</span>
-          </span>
-          <span className="w-[52px] h-[52px] rounded-full flex items-center justify-center shrink-0"
-            style={{ background: isLight ? ACID : '#08080c' }}>
-            <Camera size={24} weight="regular" style={{ color: isLight ? '#08080c' : ACID }} />
+            <span className="text-[20px] font-bold leading-tight truncate">{t('home.scanTitle')}</span>
+            <span className="mt-0.5 text-[13px] truncate" style={{ opacity: 0.72 }}>{t('home.scanSub')}</span>
           </span>
         </button>
 
         {/* Three equal ways to bring in records you are not holding. Search is
             one of them rather than a footnote under them: for anyone who knows
             what they own, typing the artist is the fastest route in. */}
-        <div className="grid grid-cols-3 gap-2 mt-3">
+        <div className="grid grid-cols-3 gap-2.5 mt-2.5">
           {/* A label rather than a button: it delegates to the file input
               inside it. */}
-          <label className="vv-add-card flex items-center justify-center gap-1.5 rounded-full cursor-pointer transition-all hover:brightness-125 active:scale-[0.98]"
-            style={{ height: 56, border: '1px solid rgba(var(--fg),0.16)', animationDelay: '90ms' }}
-            aria-label={t('home.photosAria')}>
-            <GridNine size={15} style={{ color: 'rgba(var(--fg),0.8)' }} />
-            <span className="text-[15px] font-medium">{t('home.photos')}</span>
+          <label className="vv-add-card flex flex-col justify-between cursor-pointer transition-all hover:brightness-125 active:scale-[0.98]"
+            style={addTileStyle('90ms')} aria-label={t('home.photosAria')}>
+            <AddIcon kind="photos" />
+            <AddTileText title={t('home.photos')} sub={t('home.photosSub')} />
             <input type="file" accept="image/*" multiple className="hidden"
               onChange={(e) => { if (e.target.files?.length) onBatch(e.target.files); }} />
           </label>
@@ -2022,19 +2057,19 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
           <button type="button"
             onClick={() => { if (!canImport) { onUpsell?.(); return; } importFileRef.current?.click(); }}
             aria-label={canImport ? t('home.fileAria') : t('home.fileLocked')}
-            className="vv-add-card flex items-center justify-center gap-1.5 rounded-full transition-all hover:brightness-125 active:scale-[0.98]"
-            style={{ height: 56, border: '1px solid rgba(var(--fg),0.16)', background: 'none', cursor: 'pointer', animationDelay: '140ms' }}>
+            className="vv-add-card flex flex-col justify-between text-left transition-all hover:brightness-125 active:scale-[0.98]"
+            style={{ ...addTileStyle('140ms'), background: 'none', cursor: 'pointer' }}>
             {canImport
-              ? <Export size={15} style={{ color: 'rgba(var(--fg),0.8)' }} />
-              : <LockSimple size={14} weight="fill" style={{ color: 'rgba(var(--fg),0.6)' }} />}
-            <span className="text-[15px] font-medium">{t('home.file')}</span>
+              ? <AddIcon kind="import" />
+              : <LockSimple size={24} weight="fill" style={{ color: 'rgba(var(--fg),0.6)' }} />}
+            <AddTileText title={t('home.file')} sub={t('home.fileSub')} />
           </button>
           {onManual && (
             <button type="button" onClick={onManual} aria-label={t('home.searchAria')}
-              className="vv-add-card flex items-center justify-center gap-1.5 rounded-full transition-all hover:brightness-125 active:scale-[0.98]"
-              style={{ height: 56, border: '1px solid rgba(var(--fg),0.16)', background: 'none', cursor: 'pointer', animationDelay: '190ms' }}>
-              <MagnifyingGlass size={15} style={{ color: 'rgba(var(--fg),0.8)' }} />
-              <span className="text-[15px] font-medium">{t('home.search')}</span>
+              className="vv-add-card flex flex-col justify-between text-left transition-all hover:brightness-125 active:scale-[0.98]"
+              style={{ ...addTileStyle('190ms'), background: 'none', cursor: 'pointer' }}>
+              <AddIcon kind="search" />
+              <AddTileText title={t('home.search')} sub={t('home.searchSub')} />
             </button>
           )}
         </div>
