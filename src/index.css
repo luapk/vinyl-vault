@@ -10,6 +10,8 @@
   --bg-hex: #050508;
   --fg-hex: #f0f0f2;
   --color-white: 255 255 255;
+  --reflect: 0.3;      /* carousel floor reflections (CrateDig) */
+  --sleeve-shadow: 0.8; /* and the drop shadow under each sleeve */
 }
 
 [data-theme="light"] {
@@ -19,6 +21,8 @@
   --bg-hex: #F8F6F0;
   --fg-hex: #0a0a0d;
   --color-white: 10 10 13;
+  --reflect: 0.18;
+  --sleeve-shadow: 0.3;
 }
 
 /* Remap Tailwind text-white/* opacity classes to dark equivalents in light mode.

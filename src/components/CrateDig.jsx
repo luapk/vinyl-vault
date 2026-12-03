@@ -32,11 +32,14 @@ const SETTLE_MS = 450;        // rest this long on a record and its disc slides 
 const DISC_SHOW_MS = 1300;    // how long the disc stays out before it slides home
 const SLOT_BACK_MS = 2000;    // untouched this long, the record slots back into the row
 const REFLECT_ISO = 0.2;      // the angled stack's reflection, as a fraction of the sleeve
-const ISO_FLOOR = 0.11;
+const ISO_FLOOR = 0.11;       // extra floor under the live stack, so its reflections are not cut
 const REFLECT_FLOW = 0.26;     // cover flow's reflection; ends inside the in-page stage (0.44 + 0.26 < 0.725)
 // Strong at the foot of the sleeve, gone well before the end of its box, so
 // no edge of the box can ever show.
-const REFLECT_MASK = 'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.45) 30%, rgba(0,0,0,0.12) 65%, rgba(0,0,0,0) 92%)';       // extra floor under the live stack, so its reflections are not cut
+const REFLECT_MASK = 'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.4) 25%, rgba(0,0,0,0.1) 55%, rgba(0,0,0,0) 85%)';
+// How strong the reflection is, per theme (--reflect in index.css). A
+// reflection on a pale floor reads as a dark smudge long before one on a
+// black floor does, so light mode runs at about half the dark value.
 const ISO_THICK = 0.035;      // sleeve thickness in the angled stack, as a fraction of S
 
 const NOTCH = 50;             // one wheel event this big is a mouse notch: one record
@@ -597,7 +600,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
           position: 'absolute', left: 0, right: 0, pointerEvents: 'none',
           ...(flow ? { top: `calc(50% + ${Math.round(S * 0.44)}px)`, height: Math.round(S * 0.4) }
                    : { bottom: 0, height: Math.round(S * (0.3 + ISO_FLOOR + 0.1)) }),
-          background: 'radial-gradient(ellipse 55% 70% at 50% 0%, rgba(var(--fg),0.09), rgba(var(--fg),0.03) 55%, transparent 80%)',
+          background: 'radial-gradient(ellipse 55% 70% at 50% 0%, rgba(var(--fg),0.06), rgba(var(--fg),0.02) 55%, transparent 80%)',
         }}>
           {flow && <div style={{ position: 'absolute', left: '8%', right: '8%', top: 0, height: 1,
             background: 'linear-gradient(90deg, transparent, rgba(var(--fg),0.22), transparent)' }} />}
@@ -649,7 +652,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
                 position: 'absolute', inset: 0, zIndex: 1, borderRadius: 5, overflow: 'hidden', background: '#16161a',
                 // No outline on the record in view: being pulled out of the
                 // row and lit, while the rest dim, is what marks it.
-                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), 0 10px 30px -12px rgba(0,0,0,0.8)',
+                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), 0 10px 30px -12px rgba(0,0,0,var(--sleeve-shadow, 0.8))',
               }}>
                 {r.coverUrl
                   ? <img src={r.coverUrl} alt={r.title || ''} draggable={false} decoding="async"
@@ -672,7 +675,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
                   // come up into the last 0.12 of it, so the reflection is
                   // kept to what that leaves and fades out inside it.
                   position: 'absolute', left: 0, top: '100%', marginTop: 2, width: '100%', height: S * (flow ? REFLECT_FLOW : REFLECT_ISO),
-                  overflow: 'hidden', borderRadius: 5, pointerEvents: 'none', opacity: flow ? 0.5 : 0.55,
+                  overflow: 'hidden', borderRadius: 5, pointerEvents: 'none', opacity: 'var(--reflect, 0.3)',
                   WebkitMaskImage: REFLECT_MASK, maskImage: REFLECT_MASK,
                 }}>
                   <img src={r.coverUrl} alt="" draggable={false} decoding="async" loading={near ? 'eager' : 'lazy'}

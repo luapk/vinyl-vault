@@ -417,7 +417,10 @@ why each one is load-bearing:
   clear the lowest a record reaches at full tilt), which is what puts the
   arrows back above the fold on a Pixel-size screen.
 - **The stack stands on the same gloss floor as the cover flow**, with a
-  shorter reflection (`REFLECT_ISO`, 0.2 of a sleeve, at 0.55). The stage
+  shorter reflection (`REFLECT_ISO`, 0.2 of a sleeve). Reflection strength and
+  the sleeves' drop shadow are per theme (`--reflect`, `--sleeve-shadow` in
+  `index.css`): a reflection on the pale floor reads as a dark smudge at a
+  strength that looks right on black, so light runs at about half. The stage
   gains `ISO_FLOOR` (0.11 of a sleeve) of floor and the records are lifted
   by the same amount: they are anchored to the stage's bottom edge, so adding
   height alone moved them down with it and cut nothing less. The acid glow that ended in a
@@ -458,7 +461,7 @@ rather than covering a live copy of it.
   has always been drawn. The perspective is deliberately weak
   (`FLOW_PERSPECTIVE`, 4 sleeves), so the outermost covers stay readable. Sideways drags only, with less travel per record (`FLOW_DRAG`).
 - **The cover flow stands on a gloss floor.** Each sleeve carries its own
-  reflection (a flipped copy of the cover under it, at 0.5 and masked out,
+  reflection (a flipped copy of the cover under it, at `--reflect` and masked out,
   `REFLECT_FLOW` 0.26 of a sleeve so it ends inside the in-page stage),
   inside the sleeve's element so it turns and stacks with it; it is
   `aria-hidden` and takes no taps. There is no fade laid over the floor
