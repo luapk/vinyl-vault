@@ -1848,7 +1848,7 @@ const ACID = '#CAFE04';
 // glyphs. Each is a 24-unit stroke drawing in currentColor.
 //   scan   a viewfinder framing a record
 //   photos a stack of pictures
-//   import a document with an arrow coming out of it
+//   import a cloud with an arrow going up into it
 //   search a magnifier
 function AddIcon({ kind, size = 24 }) {
   const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
@@ -1858,7 +1858,7 @@ function AddIcon({ kind, size = 24 }) {
   if (kind === 'photos') return (
     <svg {...common}><rect x="7" y="7" width="14" height="14" rx="2" /><path d="M17 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2" /><path d="M7 17l4-4 3 3 2-2 5 5" /></svg>);
   if (kind === 'import') return (
-    <svg {...common}><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M12 17v-6M9 14l3-3 3 3" /></svg>);
+    <svg {...common}><path d="M7 18.5H6.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 17.6 8.1 4.75 4.75 0 0 1 17.5 18.5H17" /><path d="M12 20v-8M8.75 15.25 12 12l3.25 3.25" /></svg>);
   return (
     <svg {...common}><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></svg>);
 }
@@ -2059,9 +2059,12 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
             aria-label={canImport ? t('home.fileAria') : t('home.fileLocked')}
             className="vv-add-card flex flex-col justify-between text-left transition-all hover:brightness-125 active:scale-[0.98]"
             style={{ ...addTileStyle('140ms'), background: 'none', cursor: 'pointer' }}>
-            {canImport
-              ? <AddIcon kind="import" />
-              : <LockSimple size={24} weight="fill" style={{ color: 'rgba(var(--fg),0.6)' }} />}
+            {/* The upload icon stays when the tile is locked, so the tile
+                still says what it does; the lock is a badge in the corner. */}
+            <span className="flex items-start justify-between w-full">
+              <AddIcon kind="import" />
+              {!canImport && <LockSimple size={14} weight="fill" style={{ color: 'rgba(var(--fg),0.55)' }} />}
+            </span>
             <AddTileText title={t('home.file')} sub={t('home.fileSub')} />
           </button>
           {onManual && (
