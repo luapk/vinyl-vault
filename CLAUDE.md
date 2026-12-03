@@ -1154,7 +1154,9 @@ no longer has is not asked about twice.
   a short line. In light mode Scan is ink with white type and there is no
   acid anywhere on the screen; acid is dark mode only. The four share one
   stroke icon set (`AddIcon`, `VinylVault.jsx`) rather than mixing glyphs
-  from different libraries. The File pill is gated on Selector and shows a lock rather than
+  from different libraries. Their type is the app's own: titles in the
+  display serif, the short line in mono caps. Bold Hanken was tried and read
+  as a different product dropped into the page. The File pill is gated on Selector and shows a lock rather than
   disappearing: a way in going missing is worse than one naming its price.
 - **A list can be pasted, not just uploaded**: the account panel's import
   section takes a pasted list in the same formats as a file, because on a phone

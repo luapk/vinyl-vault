@@ -1864,15 +1864,18 @@ function AddIcon({ kind, size = 24 }) {
 }
 
 function addTileStyle(delay) {
-  return { height: 104, padding: 14, borderRadius: 16, border: '1.5px solid rgba(var(--fg),0.18)',
+  return { minHeight: 104, padding: 14, borderRadius: 16, border: '1.5px solid rgba(var(--fg),0.18)',
     color: 'rgb(var(--fg))', animationDelay: delay, boxSizing: 'border-box' };
 }
 
+// Titles in the display serif and the short line in mono caps: the type the
+// rest of the app sets headings and labels in. Bold Hanken was tried here and
+// read as a different product dropped into the page.
 function AddTileText({ title, sub }) {
   return (
     <span className="block min-w-0">
-      <span className="block text-[15px] font-bold leading-tight truncate">{title}</span>
-      <span className="block text-[12px] leading-tight truncate mt-0.5" style={{ color: 'rgba(var(--fg),0.6)' }}>{sub}</span>
+      <span className="block font-display text-[21px] leading-none tracking-[-0.01em] truncate">{title}</span>
+      <span className="block text-[10px] tracking-[0.14em] uppercase font-mono leading-[1.25] mt-1.5" style={{ color: 'rgba(var(--fg),0.6)' }}>{sub}</span>
     </span>
   );
 }
@@ -2030,8 +2033,8 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
             boxShadow: isLight ? 'none' : '0 18px 44px -22px rgba(202,254,4,0.55)' }}>
           <AddIcon kind="scan" size={30} />
           <span className="flex-1 min-w-0 flex flex-col">
-            <span className="text-[20px] font-bold leading-tight truncate">{t('home.scanTitle')}</span>
-            <span className="mt-0.5 text-[13px] truncate" style={{ opacity: 0.72 }}>{t('home.scanSub')}</span>
+            <span className="font-display text-[27px] leading-none tracking-[-0.015em] truncate">{t('home.scanTitle')}</span>
+            <span className="mt-1.5 text-[10.5px] tracking-[0.16em] uppercase font-mono truncate" style={{ opacity: 0.7 }}>{t('home.scanSub')}</span>
           </span>
         </button>
 
@@ -2041,7 +2044,7 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
         <div className="grid grid-cols-3 gap-2.5 mt-2.5">
           {/* A label rather than a button: it delegates to the file input
               inside it. */}
-          <label className="vv-add-card flex flex-col justify-between cursor-pointer transition-all hover:brightness-125 active:scale-[0.98]"
+          <label className="vv-add-card flex flex-col justify-start gap-3 cursor-pointer transition-all hover:brightness-125 active:scale-[0.98]"
             style={addTileStyle('90ms')} aria-label={t('home.photosAria')}>
             <AddIcon kind="photos" />
             <AddTileText title={t('home.photos')} sub={t('home.photosSub')} />
@@ -2057,7 +2060,7 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
           <button type="button"
             onClick={() => { if (!canImport) { onUpsell?.(); return; } importFileRef.current?.click(); }}
             aria-label={canImport ? t('home.fileAria') : t('home.fileLocked')}
-            className="vv-add-card flex flex-col justify-between text-left transition-all hover:brightness-125 active:scale-[0.98]"
+            className="vv-add-card flex flex-col justify-start gap-3 text-left transition-all hover:brightness-125 active:scale-[0.98]"
             style={{ ...addTileStyle('140ms'), background: 'none', cursor: 'pointer' }}>
             {/* The upload icon stays when the tile is locked, so the tile
                 still says what it does; the lock is a badge in the corner. */}
@@ -2069,7 +2072,7 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
           </button>
           {onManual && (
             <button type="button" onClick={onManual} aria-label={t('home.searchAria')}
-              className="vv-add-card flex flex-col justify-between text-left transition-all hover:brightness-125 active:scale-[0.98]"
+              className="vv-add-card flex flex-col justify-start gap-3 text-left transition-all hover:brightness-125 active:scale-[0.98]"
               style={{ ...addTileStyle('190ms'), background: 'none', cursor: 'pointer' }}>
               <AddIcon kind="search" />
               <AddTileText title={t('home.search')} sub={t('home.searchSub')} />
