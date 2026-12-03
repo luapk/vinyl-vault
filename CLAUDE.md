@@ -444,6 +444,14 @@ rather than covering a live copy of it.
   and painted in `zIndex` order, nearest the middle on top, the way cover flow
   has always been drawn. The perspective is deliberately weak
   (`FLOW_PERSPECTIVE`, 4 sleeves), so the outermost covers stay readable. Sideways drags only, with less travel per record (`FLOW_DRAG`).
+- **The cover flow stands on a gloss floor.** Each sleeve carries its own
+  reflection (a flipped copy of the cover under it, at 0.24 and masked out),
+  inside the sleeve's element so it turns and stacks with it; it is
+  `aria-hidden` and takes no taps. The bottom 30% of the stage fades to
+  `rgb(var(--bg))`, and the stage has no acid glow and, full screen, no
+  rounded corners: the glow stopped dead at the stage's edge and showed as a
+  seam above the caption. Specs that want the cover itself select
+  `[data-dig-i] > div:not([aria-hidden])`, not `:last-child`.
 - **Opening a record is one move** (`src/lib/coverFlight.js`). The carousel
   hands over everything that puts its cover where it is on screen (the
   stage's perspective, the scene's camera, the record's own transform and

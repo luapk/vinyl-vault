@@ -50,7 +50,7 @@ test('a phone on its side gets the cover flow full screen, and turning it uprigh
   await page.setViewportSize({ width: 844, height: 390 });
   await expect(full).toBeVisible();
   await page.waitForTimeout(800);
-  const box = await page.locator('[data-immersive-flow] [data-dig-i="4"] > div:last-child').boundingBox();
+  const box = await page.locator('[data-immersive-flow] [data-dig-i="4"] > div:not([aria-hidden])').boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.getByRole('button', { name: /Remove from collection/ })).toBeVisible({ timeout: 5_000 });
   await expect(page.getByText('Album 04').first()).toBeVisible();

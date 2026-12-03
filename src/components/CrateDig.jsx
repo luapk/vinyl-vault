@@ -570,7 +570,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
       <div ref={stageRef} tabIndex={0} onKeyDown={onKeyDown} data-intro={introOn ? 'on' : 'off'}
         aria-label={t('dig.aria', { kind: flow ? t('dig.flow') : iso ? t('dig.stack') : t('dig.dig') })}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
-        className="relative outline-none rounded-2xl overflow-hidden"
+        className={`relative outline-none overflow-hidden${fill ? '' : ' rounded-2xl'}`}
         style={{
           height: stageH, touchAction: fill ? 'none' : live || flow ? 'pan-y' : 'none', cursor: 'grab',
           // Live: the bottom of the stage is empty (the records stand above
@@ -578,7 +578,9 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
           // clears the lowest a record goes, at the extreme of the tilt.
           marginBottom: live && iso ? -Math.round(S * 0.12) : 0,
           perspective: flow ? 'none' : iso ? 2400 : 680, perspectiveOrigin: iso ? '50% 35%' : '50% -70%',
-          background: 'radial-gradient(120% 80% at 50% 100%, rgba(202,254,4,0.06), transparent 60%)',
+          // The cover flow stands on the page's own ground: an acid glow there
+          // stopped dead at the stage's edge and showed as a seam.
+          background: flow ? 'transparent' : 'radial-gradient(120% 80% at 50% 100%, rgba(202,254,4,0.06), transparent 60%)',
         }}>
         {/* In the angled stack every record lives inside one rotated scene;
             in the crate the stage itself is the camera. */}
@@ -643,10 +645,32 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
                     </div>}
                 <div data-shade style={{ position: 'absolute', inset: 0, background: '#000', opacity: 0, pointerEvents: 'none' }} />
               </div>
+              {/* Cover flow stands on a gloss floor: each sleeve's reflection
+                  hangs under it, flipped, faint, and fading out, and it rides
+                  the sleeve's own transform so it turns with it. */}
+              {flow && r.coverUrl && (
+                <div aria-hidden="true" style={{
+                  position: 'absolute', left: 0, top: '100%', marginTop: 3, width: '100%', height: S * 0.42,
+                  overflow: 'hidden', borderRadius: 5, pointerEvents: 'none', opacity: 0.24,
+                  WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.9), rgba(0,0,0,0) 85%)',
+                  maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.9), rgba(0,0,0,0) 85%)',
+                }}>
+                  <img src={r.coverUrl} alt="" draggable={false} decoding="async" loading={near ? 'eager' : 'lazy'}
+                    style={{ position: 'absolute', left: 0, top: 0, width: S, height: S, objectFit: 'cover', display: 'block', transform: 'scaleY(-1)' }} />
+                </div>
+              )}
             </div>
           );
         })}
         </div>
+
+        {/* The floor fades into the page: the bottom of the stage goes to
+            the page's own colour, so the reflections melt away and there is no
+            line where the stage ends. */}
+        {flow && <div aria-hidden="true" style={{
+          position: 'absolute', zIndex: 1, left: 0, right: 0, bottom: 0, height: '30%', pointerEvents: 'none',
+          background: 'linear-gradient(to bottom, rgba(var(--bg), 0) 0%, rgba(var(--bg), 0.85) 65%, rgb(var(--bg)) 100%)',
+        }} />}
 
         {/* The back of the crate recedes into the page rather than being cut
             off by the stage edge mid-cover. */}
