@@ -75,7 +75,7 @@ test('the state rule fills in once there are records, and never truncates', asyn
     const row = document.querySelector('[data-home-counter]');
     const num = row.querySelector('[data-home-count]');
     num.textContent = '12,345';
-    num.style.fontSize = '88px';            // what the counter picks for six characters
+    num.style.fontSize = '115px';           // what the counter picks for six characters
     const date = row.querySelector('[data-home-last]');
     date.textContent = 'Yesterday';
     const meta = date.closest('div');

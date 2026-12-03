@@ -1988,35 +1988,30 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
       </div>
 
       {/* The counter and the four ways in.
-          The collection is the hero: its size, set as an OUTLINE in Fraunces
-          at its heaviest (900, SOFT 100, opsz 144), with the day it last grew
-          on the line beneath. Instrument Serif, the heading face, has one
-          weight only and goes spindly as an outline. An empty collection shows
-          no counter at all rather than a zero.
-          The outline is NOT `color: transparent` plus a stroke: Fraunces is a
-          variable font with overlapping contours, and a bare stroke draws
-          every overlap as a stray line through the glyph (worst on the 4).
-          The fill is the page colour, painted OVER the stroke
-          (`paint-order: stroke fill`), so the inner half of the 4px stroke and
-          every overlap disappear under it and 2px of outline is left.
+          The collection is the hero: its size, set big and filled in the
+          headline serif (Instrument Serif, the same face as the greeting),
+          with the day it last grew on the line beneath. Picked over a Fraunces
+          outline, a spec-sheet label, a vertical poster numeral and a Swiss
+          grid: it is the one that reads as the rest of the app. The face has
+          a single weight, so its presence comes from size, not weight. An
+          empty collection shows no counter at all rather than a zero.
           Scan is the one filled object. Light mode carries no acid at all:
           ink with paper type there, acid with ink type only in dark. */}
       <div className="max-w-xl mx-auto w-full">
         {stats.count > 0 && (() => {
           const n = fmtNum(stats.count);
-          // Sized to the longest it can be, not to the test data: a
-          // six-character count ("12,345") must still fit a 360px screen.
-          const size = n.length <= 3 ? 150 : n.length <= 5 ? 112 : 88;
+          // Sized to the longest it can be, not to the test data. Measured:
+          // Instrument Serif runs about 0.49em a digit and 0.24em a separator,
+          // and each step keeps the number under 310px, inside a 360px screen.
+          const size = n.length <= 3 ? 196 : n.length <= 5 ? 140 : n.length <= 6 ? 115 : 97;
           return (
-            <div data-home-counter="" className="vv-add-card mb-6">
-              <div data-home-count="" className="tabular-nums whitespace-nowrap"
-                style={{ fontFamily: "'Fraunces', 'Instrument Serif', Georgia, serif", fontWeight: 900,
-                  fontVariationSettings: "'opsz' 144, 'SOFT' 100", fontVariantNumeric: 'lining-nums tabular-nums',
-                  fontSize: size, lineHeight: 0.85, letterSpacing: '0.04em', marginLeft: -3,
-                  color: 'rgb(var(--bg))', WebkitTextStroke: '4px rgb(var(--fg))', paintOrder: 'stroke fill' }}>{n}</div>
+            <div data-home-counter="" className="vv-add-card mb-6 mt-4">
+              <div data-home-count="" className="font-display whitespace-nowrap"
+                style={{ fontVariantNumeric: 'lining-nums tabular-nums',
+                  fontSize: size, lineHeight: 0.74, letterSpacing: '-0.01em', marginLeft: -Math.round(size * 0.03) }}>{n}</div>
               {/* Wraps rather than truncates: "Records in the crate" plus a month
                   and year is wider than a 360px screen in German. */}
-              <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[11px] tracking-[0.16em] uppercase font-mono" style={{ color: 'rgba(var(--fg),0.6)' }}>
+              <div className="mt-5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[11px] tracking-[0.16em] uppercase font-mono" style={{ color: 'rgba(var(--fg),0.6)' }}>
                 <span>{t('home.counterLabel', { count: stats.count })}</span>
                 {stats.lastAdded && (
                   <span className="shrink-0 whitespace-nowrap">{t('home.lastAddedLabel')} <span data-home-last="" style={{ color: 'rgb(var(--fg))', fontWeight: 700 }}>{stats.lastAdded}</span></span>

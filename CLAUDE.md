@@ -1147,16 +1147,16 @@ no longer has is not asked about twice.
   - An empty collection shows **no counter at all** rather than a zero.
   - The labels are calendar days, not elapsed hours, so a record saved four
     minutes before midnight reads as "Yesterday" the moment the date turns.
-  - The number is an OUTLINE in Fraunces 900 (SOFT 100, opsz 144), picked
-    over four other serifs auditioned the same way; Instrument Serif has one
-    weight and goes spindly as an outline. **Do not draw it as
-    `color: transparent` plus `-webkit-text-stroke`**: Fraunces is a variable
-    font with overlapping contours, and a bare stroke draws every overlap as
-    a stray line through the glyph. The fill is the page colour painted over
-    a 4px stroke (`paint-order: stroke fill`), which hides the overlaps and
-    leaves 2px of outline.
-  - It is sized for the longest it can be (150px to three characters, 112 to
-    five, 88 beyond), and `stress/home.spec.mjs` checks "12,345" still fits a
+  - The number is FILLED in the headline serif (Instrument Serif), chosen
+    from four routes after a Fraunces outline shipped and was replaced: it is
+    the one that reads as the rest of the app. The face has one weight, so its
+    presence comes from size. If an outline is ever wanted back, note the
+    trap from that version: Fraunces is a variable font with overlapping
+    contours, so a bare `-webkit-text-stroke` draws every overlap as a stray
+    line; paint the page colour over a 4px stroke (`paint-order: stroke
+    fill`) instead.
+  - It is sized for the longest it can be (196px to three characters, 140 to
+    five, 115 to six, 97 beyond), and `stress/home.spec.mjs` checks "12,345" still fits a
     360px screen. The line under it wraps rather than truncating.
 - **Acid marks the primary action, not every action, and never appears on
   the light page.** Scan is the one filled object, a full-width block; Photos,
