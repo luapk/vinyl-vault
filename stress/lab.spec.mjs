@@ -87,7 +87,7 @@ test('carousel C keeps the window small, digs with the keys, and opens the pulle
   // its own hit check, which misjudges a rotated 3D scene; the mouse checks the
   // app's hit-testing instead, which is the thing that once failed here (the
   // scene plane swallowed taps on the middle of the pulled record).
-  const box = await page.locator('[data-dig-i="2"] > div:last-child').boundingBox();
+  const box = await page.locator('[data-dig-i="2"] > div:not([aria-hidden])').boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.getByText(new RegExp(`· ${shown}`))).toBeVisible();
 });
@@ -172,6 +172,6 @@ test('carousel C turns with the phone, and the record in view has no outline', a
   await tilt(10);                     // back to level
   await expect.poll(async () => Math.abs(await ry() - rest), { timeout: 3_000 }).toBeLessThan(0.5);
 
-  const shadow = await page.locator('[data-dig-i="0"] > div:last-child').evaluate(el => getComputedStyle(el).boxShadow);
+  const shadow = await page.locator('[data-dig-i="0"] > div:not([aria-hidden])').evaluate(el => getComputedStyle(el).boxShadow);
   expect(shadow).not.toMatch(/202,\s*254,\s*4/);
 });

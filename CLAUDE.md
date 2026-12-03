@@ -416,6 +416,15 @@ why each one is load-bearing:
   the stage's empty floor (`marginBottom` of -0.12 of a sleeve, measured to
   clear the lowest a record reaches at full tilt), which is what puts the
   arrows back above the fold on a Pixel-size screen.
+- **The stack stands on the same gloss floor as the cover flow**, with a
+  shorter reflection (`REFLECT_ISO`, 0.2 of a sleeve, at 0.3). The stage
+  gains `ISO_FLOOR` (0.11 of a sleeve) of floor and the records are lifted
+  by the same amount: they are anchored to the stage's bottom edge, so adding
+  height alone moved them down with it and cut nothing less. The bottom of
+  the stage fades to `rgb(var(--bg))`, and the acid glow that ended in a
+  visible box there is off in live mode. `collection-carousel.spec.mjs`
+  asserts no reflection overhangs the stage, pulled out or slotted back, and
+  that the arrows stay above the fold.
 - **Covers keep `alt` = the title.** Specs across the suite find records by
   it (`img[alt="..."]`), and so does a screen reader.
 

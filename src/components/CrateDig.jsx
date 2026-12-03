@@ -31,6 +31,8 @@ const SETTLE_MS = 450;        // rest this long on a record and its disc slides 
 // a disc spinning forever and a sleeve left hanging out read as stuck.
 const DISC_SHOW_MS = 1300;    // how long the disc stays out before it slides home
 const SLOT_BACK_MS = 2000;    // untouched this long, the record slots back into the row
+const REFLECT_ISO = 0.2;      // the angled stack's reflection, as a fraction of the sleeve
+const ISO_FLOOR = 0.11;       // extra floor under the live stack, so its reflections are not cut
 const ISO_THICK = 0.035;      // sleeve thickness in the angled stack, as a fraction of S
 
 const NOTCH = 50;             // one wheel event this big is a mouse notch: one record
@@ -542,7 +544,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
   if (!n) return null;
   const current = sorted[base];
   const lipH = S * 0.2;
-  const stageH = fill ? '100%' : Math.round(flow ? S * 1.45 : iso ? S * 1.72 : S * 1.9);
+  const stageH = fill ? '100%' : Math.round(flow ? S * 1.45 : iso ? S * (1.72 + (live ? ISO_FLOOR : 0)) : S * 1.9);
   const first = Math.max(0, base - (flow ? FLOW_SIDE : iso ? ISO_BEHIND : BEHIND + 1));
   const last = Math.min(n - 1, base + (flow ? FLOW_SIDE : iso ? ISO_AHEAD : AHEAD));
   const slots = [];
@@ -580,7 +582,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
           perspective: flow ? 'none' : iso ? 2400 : 680, perspectiveOrigin: iso ? '50% 35%' : '50% -70%',
           // The cover flow stands on the page's own ground: an acid glow there
           // stopped dead at the stage's edge and showed as a seam.
-          background: flow ? 'transparent' : 'radial-gradient(120% 80% at 50% 100%, rgba(202,254,4,0.06), transparent 60%)',
+          background: flow || live ? 'transparent' : 'radial-gradient(120% 80% at 50% 100%, rgba(202,254,4,0.06), transparent 60%)',
         }}>
         {/* In the angled stack every record lives inside one rotated scene;
             in the crate the stage itself is the camera. */}
@@ -608,7 +610,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
               ref={el => { if (el) cards.current.set(i, { el, shade: el.querySelector('[data-shade]') }); else cards.current.delete(i); }}
               style={{
                 position: 'absolute', left: '50%', width: S, height: S, marginLeft: -S / 2,
-                ...(flow ? { top: '50%', marginTop: -S * 0.56 } : { bottom: iso ? S * 0.3 : S * 0.06 }),
+                ...(flow ? { top: '50%', marginTop: -S * 0.56 } : { bottom: iso ? S * (0.3 + (live ? ISO_FLOOR : 0)) : S * 0.06 }),
                 transformOrigin: flow ? '50% 50%' : '50% 100%', willChange: 'transform, opacity', backfaceVisibility: 'hidden',
                 transform: 'translate3d(0,0,0)', transformStyle: iso ? 'preserve-3d' : undefined, pointerEvents: 'auto',
               }}>
@@ -648,10 +650,14 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
               {/* Cover flow stands on a gloss floor: each sleeve's reflection
                   hangs under it, flipped, faint, and fading out, and it rides
                   the sleeve's own transform so it turns with it. */}
-              {flow && r.coverUrl && (
+              {(flow || iso) && r.coverUrl && (
                 <div aria-hidden="true" style={{
-                  position: 'absolute', left: 0, top: '100%', marginTop: 3, width: '100%', height: S * 0.42,
-                  overflow: 'hidden', borderRadius: 5, pointerEvents: 'none', opacity: 0.24,
+                  // In the angled stack the floor is short: the stage ends
+                  // 0.3 of a sleeve under the records and the record details
+                  // come up into the last 0.12 of it, so the reflection is
+                  // kept to what that leaves and fades out inside it.
+                  position: 'absolute', left: 0, top: '100%', marginTop: 3, width: '100%', height: S * (flow ? 0.42 : REFLECT_ISO),
+                  overflow: 'hidden', borderRadius: 5, pointerEvents: 'none', opacity: flow ? 0.24 : 0.3,
                   WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.9), rgba(0,0,0,0) 85%)',
                   maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.9), rgba(0,0,0,0) 85%)',
                 }}>
@@ -667,8 +673,8 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
         {/* The floor fades into the page: the bottom of the stage goes to
             the page's own colour, so the reflections melt away and there is no
             line where the stage ends. */}
-        {flow && <div aria-hidden="true" style={{
-          position: 'absolute', zIndex: 1, left: 0, right: 0, bottom: 0, height: '30%', pointerEvents: 'none',
+        {(flow || (iso && live)) && <div aria-hidden="true" style={{
+          position: 'absolute', zIndex: 1, left: 0, right: 0, bottom: 0, height: flow ? '30%' : S * 0.32, pointerEvents: 'none',
           background: 'linear-gradient(to bottom, rgba(var(--bg), 0) 0%, rgba(var(--bg), 0.85) 65%, rgb(var(--bg)) 100%)',
         }} />}
 

@@ -80,7 +80,7 @@ test('the collection carousel is the angled stack, driven by its arrows and keys
   await page.waitForTimeout(700);
   const title = 'Album 02';
   await expect(page.getByText(title, { exact: true })).toBeVisible();
-  const cover = await page.locator('[data-dig-i="2"] > div:last-child').boundingBox();
+  const cover = await page.locator('[data-dig-i="2"] > div:not([aria-hidden])').boundingBox();
   await page.mouse.click(cover.x + cover.width / 2, cover.y + cover.height / 2);
   await expect(page.getByRole('button', { name: /Remove from collection/ })).toBeVisible({ timeout: 5_000 });
 
@@ -122,13 +122,13 @@ test('opening a record flies its cover into the detail, and leaves nothing behin
   const stage = await openCollection(page);
   await expect(stage).toHaveAttribute('data-intro', 'off', { timeout: 4_000 });
   await page.waitForTimeout(600);
-  const cover = await page.locator('[data-dig-i="0"] > div:last-child').boundingBox();
+  const cover = await page.locator('[data-dig-i="0"] > div:not([aria-hidden])').boundingBox();
   await page.mouse.click(cover.x + cover.width / 2, cover.y + cover.height / 2);
   await expect(page.locator('[data-cover-flight]')).toHaveCount(1);
   await expect(page.getByRole('button', { name: /Remove from collection/ })).toBeVisible({ timeout: 5_000 });
   await expect(page.locator('[data-cover-flight]')).toHaveCount(0, { timeout: 3_000 });
   expect(await page.locator('[data-detail-cover]').evaluate(el => getComputedStyle(el).visibility)).toBe('visible');
-  expect(await page.locator('[data-dig-i="0"] > div:last-child').evaluate(el => el.style.visibility)).toBe('');
+  expect(await page.locator('[data-dig-i="0"] > div:not([aria-hidden])').evaluate(el => el.style.visibility)).toBe('');
   expect(errors).toEqual([]);
 });
 
@@ -165,4 +165,32 @@ test('left alone, the disc goes home and the record slots back; a move pulls the
   await page.keyboard.press('ArrowRight');
   await expect(counter(page, 2, 30)).toBeVisible({ timeout: 5_000 });
   await expect.poll(lift, { timeout: 2_000 }).toBeGreaterThan(2);
+});
+
+// The stack stands on a gloss floor. Its reflections hang under the records,
+// and the stage's floor is sized so not one of them is cut off by the stage's
+// edge, pulled out or slotted back, while the arrows still sit above the fold.
+test('the reflections under the stack are never cut off by the stage', async ({ page, context }) => {
+  await stubApi(context);
+  const stage = await openCollection(page);
+  await expect(stage).toHaveAttribute('data-intro', 'off', { timeout: 5_000 });
+  const fit = () => page.evaluate(() => {
+    const st = document.querySelector('[data-intro]').getBoundingClientRect();
+    let worst = -1e9, n = 0;
+    for (const img of document.querySelectorAll('[data-dig-i] > div[aria-hidden] img')) {
+      if (getComputedStyle(img.closest('[data-dig-i]')).visibility === 'hidden') continue;
+      n += 1;
+      worst = Math.max(worst, img.parentElement.getBoundingClientRect().bottom);
+    }
+    return { n, overhang: worst - st.bottom };
+  });
+  await stage.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(700);
+  const pulled = await fit();
+  expect(pulled.n).toBeGreaterThan(0);
+  expect(pulled.overhang).toBeLessThanOrEqual(0);
+  await expect.poll(async () => (await fit()).overhang, { timeout: 4_000 }).toBeLessThanOrEqual(0);
+  const next = await page.getByRole('button', { name: 'Next record' }).boundingBox();
+  expect(next.y + next.height).toBeLessThanOrEqual(844);
 });
