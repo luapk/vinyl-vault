@@ -1267,7 +1267,22 @@ no longer has is not asked about twice.
   broken upstream is 502, and a hung one is 504. Returning 502 for a dead link
   turned an ordinary missing resource into a platform error alert.
 - **Large single file**: all UI lives in `VinylVault.jsx`. When editing, use grep/search to navigate -- the file is ~3000 lines.
-- **Crate editing**: only available in the record detail panel (click a card in grid view). The carousel view is read-only for crates.
+- **Crate editing**: in the record detail panel (click a card in grid view),
+  and from any track row on the Tracks tab. The carousel view is read-only for
+  crates. **A crate holds records, not tracks** (`crates[]` lives on the
+  record), so "Add to crate" on a track (`CrateAdder`, `VinylVault.jsx`) files
+  the RECORD the track is on, and its menu says so. Ticking a crate adds that
+  one name to that one record and ticking it again takes it off; a new crate
+  typed into the menu lands on that record only. The menu is portalled to the
+  body because the rows use `content-visibility`, which contains paint and
+  would clip a menu drawn inside a row. Guarded by `stress/tracks.spec.mjs`.
+- **The Tracks BPM panel is a mixer** (the "Mixer hardware" audition): an LED
+  ladder per 5 BPM band, lit in range (tap one to snap to that band); fader
+  caps (`.bpm-fader` in `index.css`) on a slotted track with a tick every 5
+  BPM; the range in a display window to one decimal; and tempo presets
+  (`BPM_PRESETS`) named with Discogs' style names, so they stay English. The
+  handles are still real range inputs underneath, so keys and screen readers
+  work. Acid in dark only; in light the lit LEDs, window and track are ink.
 - **Community profile routing**: which profile is open lives in
   `history.state.u`, **never in the address bar**. `?u=` is accepted only as an
   inbound shared link, consumed once, and stripped on the first render. Putting

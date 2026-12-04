@@ -217,6 +217,31 @@ body {
   box-shadow: 0 2px 8px rgba(0,0,0,0.45);
 }
 .bpm-range::-webkit-slider-runnable-track { background: transparent; border: none; }
+/* Fader caps for the Tracks BPM panel: a mixer channel's cap, with a lit
+   line across it. Acid line in dark, ink cap in light. */
+.bpm-range.bpm-fader { height: 40px; }
+.bpm-range.bpm-fader::-webkit-slider-thumb {
+  width: 26px; height: 40px; border-radius: 6px;
+  background: linear-gradient(90deg, transparent 6px, #cafe04 6px, #cafe04 20px, transparent 20px) center / 100% 2px no-repeat, linear-gradient(180deg, #3a3a42, #16161b);
+  border: 1px solid rgba(255,255,255,0.14);
+  box-shadow: 0 6px 14px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.22);
+}
+.bpm-range.bpm-fader::-moz-range-thumb {
+  width: 26px; height: 40px; border-radius: 6px;
+  background: linear-gradient(90deg, transparent 6px, #cafe04 6px, #cafe04 20px, transparent 20px) center / 100% 2px no-repeat, linear-gradient(180deg, #3a3a42, #16161b);
+  border: 1px solid rgba(255,255,255,0.14);
+  box-shadow: 0 6px 14px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.22);
+}
+[data-theme="light"] .bpm-range.bpm-fader::-webkit-slider-thumb {
+  background: linear-gradient(90deg, transparent 6px, #0a0a0d 6px, #0a0a0d 20px, transparent 20px) center / 100% 2px no-repeat, linear-gradient(180deg, #ffffff, #e6e6ea);
+  border: 1px solid rgba(10,10,13,0.18);
+  box-shadow: 0 6px 14px rgba(10,10,13,0.22), inset 0 1px 0 #ffffff;
+}
+[data-theme="light"] .bpm-range.bpm-fader::-moz-range-thumb {
+  background: linear-gradient(90deg, transparent 6px, #0a0a0d 6px, #0a0a0d 20px, transparent 20px) center / 100% 2px no-repeat, linear-gradient(180deg, #ffffff, #e6e6ea);
+  border: 1px solid rgba(10,10,13,0.18);
+  box-shadow: 0 6px 14px rgba(10,10,13,0.22), inset 0 1px 0 #ffffff;
+}
 .bpm-range::-moz-range-track { background: transparent; border: none; }
 
 /* Re-identify pill: brand acid in dark mode; solid ink with white text in

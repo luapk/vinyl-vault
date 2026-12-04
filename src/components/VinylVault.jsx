@@ -6140,6 +6140,11 @@ function PredictiveSearch({ value, onChange, collection, accentRGB }) {
 const BPM_SLIDER_MIN = 60;
 const BPM_SLIDER_MAX = 200;
 const BPM_BUCKET = 5;
+// One-tap tempo ranges on the BPM panel. Named with Discogs' own style names,
+// which the app keeps in English everywhere (see Languages in CLAUDE.md).
+const BPM_PRESETS = [['Downtempo', 70, 100], ['House', 118, 128], ['Techno', 125, 140], ['DnB', 170, 178]];
+// Read at render: the panel's lit colour is acid in dark and ink in light.
+const isLightTheme = () => typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light';
 
 function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
   const audioRef = useRef(null);
@@ -6297,6 +6302,15 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
   const selMax = range ? range[1] : dataHi;
 
   const allCrates = useMemo(() => [...new Set(collection.flatMap(r => r.crates || []))].sort(), [collection]);
+  // A crate holds RECORDS (crates[] lives on the record), so filing a track
+  // files the record it is on, the way a collector would pull the sleeve. The
+  // menu says so. It only ever adds or removes the one name on the one record.
+  const toggleRecordCrate = useCallback((recordId, name) => {
+    const rec = collectionRef.current.find(r => r.id === recordId);
+    if (!rec || !name) return;
+    const cur = rec.crates || [];
+    onUpdate?.(recordId, { crates: cur.includes(name) ? cur.filter(c => c !== name) : [...cur, name] });
+  }, [onUpdate]);
   const crateTrackCounts = useMemo(() => {
     const counts = {};
     for (const tk of allTracks) for (const c of tk.crates) counts[c] = (counts[c] || 0) + 1;
@@ -6354,7 +6368,7 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
         </div>
       );
     }
-    rows.push(<TrackBpmRow key={tk.uid} t={tk} accentRGB={accentRGB} playing={playing} onPlay={play} detecting={detecting.has(tk.previewUrl)} />);
+    rows.push(<TrackBpmRow key={tk.uid} t={tk} accentRGB={accentRGB} playing={playing} onPlay={play} detecting={detecting.has(tk.previewUrl)} allCrates={allCrates} onToggleCrate={toggleRecordCrate} />);
   }
 
   return (
@@ -6383,60 +6397,92 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
         />
       </div>
 
-      {/* Histogram + dual-thumb BPM range slider */}
-      <div className="mb-5 rounded-2xl p-4" style={{ background: 'rgba(var(--fg),0.025)', border: '1px solid rgba(var(--fg),0.07)' }}>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-[13px] font-mono text-white/60">{selMin}–{selMax} BPM</span>
-          {range && (
-            <button onClick={() => setRange(null)} className="text-[11px] tracking-[0.14em] uppercase font-mono text-white/40 hover:text-white/70 transition-colors">{t('common.reset')}</button>
-          )}
-        </div>
+      {/* The BPM range, drawn as a DJ mixer: each 5 BPM band is an LED ladder,
+          lit inside the range; the handles are fader caps on a slotted track
+          with a tick every 5 BPM; the range reads out in a display window to
+          one decimal, the way a deck shows pitch. Acid in dark only: in light
+          mode the lit LEDs and the window are ink. The two handles are still
+          real <input type="range">s underneath, so keys and screen readers
+          work exactly as they did. */}
+      {(() => {
+        const span = BPM_SLIDER_MAX - BPM_SLIDER_MIN;
+        const pct = (v) => ((v - BPM_SLIDER_MIN) / span) * 100;
+        const lit = isLightTheme() ? '#0a0a0d' : '#cafe04';
+        const off = 'rgba(var(--fg),0.10)';
+        const SEGS = 12;
+        const presetOn = (lo, hi) => selMin === lo && selMax === hi;
+        return (
+          <div data-bpm-panel="" className="mb-5 rounded-2xl p-4 sm:p-5" style={{ background: 'rgba(var(--fg),0.025)', border: '1px solid rgba(var(--fg),0.08)' }}>
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div data-bpm-display="" className="inline-flex items-baseline gap-3 rounded-[10px] px-4 py-2.5 font-mono tabular-nums"
+                style={{ background: isLightTheme() ? '#0a0a0d' : '#000', color: isLightTheme() ? '#ffffff' : '#cafe04', boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.6)' }}>
+                <span className="text-[26px] sm:text-[30px] font-bold tracking-[0.04em] leading-none">{selMin.toFixed(1)}</span>
+                <span className="opacity-50">&#8594;</span>
+                <span className="text-[26px] sm:text-[30px] font-bold tracking-[0.04em] leading-none">{selMax.toFixed(1)}</span>
+                <span className="text-[11px] tracking-[0.2em] opacity-60">BPM</span>
+              </div>
+              <div className="text-right font-mono text-[11px] tracking-[0.18em] uppercase" style={{ color: 'rgba(var(--fg),0.5)' }}>
+                <div><span className="font-bold" style={{ color: 'rgb(var(--fg))' }}>{visible.length}</span> {t('tracks.inRangeLabel', { count: visible.length })}</div>
+                {range && <button type="button" onClick={() => setRange(null)} className="mt-1 uppercase tracking-[0.18em] hover:opacity-80" style={{ color: 'rgba(var(--fg),0.55)' }}>{t('common.reset')}</button>}
+              </div>
+            </div>
 
-        {/* Histogram bars (tap a bar to snap the range to that band) */}
-        <div className="flex items-end gap-[2px] h-16 mb-1">
-          {histogram.bars.map(({ low, count }) => {
-            const inRange = low >= selMin && low < selMax;
-            return (
-              <button
-                key={low}
-                onClick={() => setRange([low, Math.min(BPM_SLIDER_MAX, low + BPM_BUCKET)])}
-                title={`${low}–${low + BPM_BUCKET - 1} BPM · ${count}`}
-                className="flex-1 rounded-t transition-all"
-                style={{
-                  height: `${Math.max(count ? 8 : 2, (count / histogram.max) * 100)}%`,
-                  background: inRange ? `rgb(${accentRGB})` : 'rgba(var(--fg),0.14)',
-                  opacity: inRange ? 0.9 : 0.5,
-                  minHeight: 2,
-                }}
-              />
-            );
-          })}
-        </div>
+            {/* LED ladders. Tapping one snaps the range to that band. */}
+            <div className="flex items-end justify-between gap-[3px] mt-5" style={{ height: 112 }}>
+              {histogram.bars.map(({ low, count }) => {
+                const inRange = low >= selMin && low < selMax;
+                const n = count ? Math.max(1, Math.round((count / histogram.max) * SEGS)) : 0;
+                return (
+                  <button key={low} type="button" onClick={() => setRange([low, Math.min(BPM_SLIDER_MAX, low + BPM_BUCKET)])}
+                    title={`${low}-${low + BPM_BUCKET - 1} BPM · ${count}`} aria-label={`${low} to ${low + BPM_BUCKET - 1} BPM, ${count}`}
+                    className="flex-1 h-full flex flex-col-reverse gap-[2px]" style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
+                    {Array.from({ length: Math.max(n, 1) }, (_, k) => (
+                      <span key={k} style={{ height: 7, borderRadius: 2, flexShrink: 0,
+                        background: n === 0 ? 'rgba(var(--fg),0.05)' : inRange ? lit : off,
+                        boxShadow: inRange && n && !isLightTheme() ? '0 0 8px rgba(202,254,4,0.45)' : 'none' }} />
+                    ))}
+                  </button>
+                );
+              })}
+            </div>
 
-        {/* Dual-thumb range slider overlaid on the bucket axis */}
-        <div className="relative h-7">
-          <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[3px] rounded-full" style={{ background: 'rgba(var(--fg),0.12)' }} />
-          <div
-            className="absolute top-1/2 -translate-y-1/2 h-[3px] rounded-full"
-            style={{
-              left: `${((selMin - BPM_SLIDER_MIN) / (BPM_SLIDER_MAX - BPM_SLIDER_MIN)) * 100}%`,
-              right: `${(1 - (selMax - BPM_SLIDER_MIN) / (BPM_SLIDER_MAX - BPM_SLIDER_MIN)) * 100}%`,
-              background: `rgb(${accentRGB})`,
-            }}
-          />
-          <input
-            type="range" className="bpm-range" min={BPM_SLIDER_MIN} max={BPM_SLIDER_MAX} step={1} value={selMin}
-            onChange={e => { const v = Math.min(+e.target.value, selMax - 1); setRange([v, selMax]); }}
-          />
-          <input
-            type="range" className="bpm-range" min={BPM_SLIDER_MIN} max={BPM_SLIDER_MAX} step={1} value={selMax}
-            onChange={e => { const v = Math.max(+e.target.value, selMin + 1); setRange([selMin, v]); }}
-          />
-        </div>
-        <div className="flex justify-between text-[10px] font-mono text-white/25 mt-1">
-          <span>{BPM_SLIDER_MIN}</span><span>{BPM_SLIDER_MAX} BPM</span>
-        </div>
-      </div>
+            {/* The slotted track and its two fader caps. */}
+            <div className="relative mt-5" style={{ height: 40 }}>
+              <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 rounded-full" style={{ height: 6, background: 'rgba(var(--fg),0.10)', boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.35)' }} />
+              <div className="absolute top-1/2 -translate-y-1/2 rounded-full" style={{ height: 6, left: `${pct(selMin)}%`, right: `${100 - pct(selMax)}%`, background: lit }} />
+              <input type="range" className="bpm-range bpm-fader" aria-label={t('tracks.bpmFrom')} min={BPM_SLIDER_MIN} max={BPM_SLIDER_MAX} step={1} value={selMin}
+                onChange={e => { const v = Math.min(+e.target.value, selMax - 1); setRange([v, selMax]); }} />
+              <input type="range" className="bpm-range bpm-fader" aria-label={t('tracks.bpmTo')} min={BPM_SLIDER_MIN} max={BPM_SLIDER_MAX} step={1} value={selMax}
+                onChange={e => { const v = Math.max(+e.target.value, selMin + 1); setRange([selMin, v]); }} />
+            </div>
+
+            {/* A tick every 5 BPM, a figure every 20. */}
+            <div className="relative mt-2" style={{ height: 30 }} aria-hidden="true">
+              {Array.from({ length: span / 5 + 1 }, (_, k) => BPM_SLIDER_MIN + k * 5).map(v => (
+                <span key={v} className="absolute top-0" style={{ left: `${pct(v)}%`, width: 1, height: v % 20 === 0 ? 12 : 6, background: 'rgb(var(--fg))', opacity: v % 20 === 0 ? 0.8 : 0.35 }} />
+              ))}
+              {Array.from({ length: span / 20 + 1 }, (_, k) => BPM_SLIDER_MIN + k * 20).map(v => (
+                <span key={`l${v}`} className="absolute font-mono text-[10px]" style={{ top: 14, left: `${pct(v)}%`, transform: v === BPM_SLIDER_MIN ? 'none' : v === BPM_SLIDER_MAX ? 'translateX(-100%)' : 'translateX(-50%)', color: 'rgba(var(--fg),0.5)' }}>{v}</span>
+              ))}
+            </div>
+
+            {/* Tempo presets: Discogs' own style names, so they stay in English. */}
+            <div className="flex flex-wrap gap-2 mt-3">
+              {BPM_PRESETS.map(([name, lo, hi]) => {
+                const on = presetOn(lo, hi);
+                return (
+                  <button key={name} type="button" onClick={() => setRange([lo, hi])} aria-pressed={on}
+                    className="font-mono text-[11px] tracking-[0.12em] uppercase rounded-full px-3 py-1.5 transition-all"
+                    style={on ? { background: lit, color: isLightTheme() ? '#ffffff' : '#08080c', border: `1px solid ${lit}` }
+                              : { background: 'transparent', color: 'rgba(var(--fg),0.6)', border: '1px solid rgba(var(--fg),0.14)' }}>
+                    {name} <span style={{ opacity: 0.6 }}>{lo}-{hi}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Crate filter */}
       {allCrates.length > 0 && (
@@ -6509,7 +6555,7 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
           {showUnanalyzed && (
             <div className="flex flex-col mt-1">
               {unanalyzed.map(tk => (
-                <TrackBpmRow key={tk.uid} t={tk} accentRGB={accentRGB} playing={playing} onPlay={play} detecting={detecting.has(tk.previewUrl)} />
+                <TrackBpmRow key={tk.uid} t={tk} accentRGB={accentRGB} playing={playing} onPlay={play} detecting={detecting.has(tk.previewUrl)} allCrates={allCrates} onToggleCrate={toggleRecordCrate} />
               ))}
             </div>
           )}
@@ -6520,7 +6566,7 @@ function TracksView({ collection, accentRGB, onUpdate, accessToken }) {
   );
 }
 
-function TrackBpmRow({ t: trk, accentRGB, playing, onPlay, detecting }) {
+function TrackBpmRow({ t: trk, accentRGB, playing, onPlay, detecting, allCrates = [], onToggleCrate }) {
   const isPlaying = trk.previewUrl && playing === trk.previewUrl;
   return (
     <div className="flex items-center gap-3 px-2 py-2 rounded-xl transition-all hover:bg-white/[0.03]" style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 56px' }}>
@@ -6563,7 +6609,83 @@ function TrackBpmRow({ t: trk, accentRGB, playing, onPlay, detecting }) {
           </button>
         </div>
       ) : <div className="w-[30px] shrink-0" />}
+
+      {onToggleCrate && <CrateAdder recordId={trk.recordId} recordCrates={trk.crates} allCrates={allCrates} onToggle={onToggleCrate} />}
     </div>
+  );
+}
+
+// "Add to crate" on a track row. The menu is portalled to the body and placed
+// against the button: the rows use content-visibility, which contains paint,
+// so a menu inside one would be clipped to the row.
+function CrateAdder({ recordId, recordCrates = [], allCrates = [], onToggle }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [pos, setPos] = useState(null);
+  const btnRef = useRef(null);
+  const inCount = recordCrates.length;
+
+  const openMenu = () => {
+    const r = btnRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const W = 260;
+    const left = Math.max(8, Math.min(window.innerWidth - W - 8, r.right - W));
+    const below = window.innerHeight - r.bottom > 300;
+    setPos({ left, width: W, ...(below ? { top: r.bottom + 6 } : { bottom: window.innerHeight - r.top + 6 }) });
+    setDraft('');
+    setOpen(true);
+  };
+  const addNew = () => {
+    const name = draft.trim();
+    if (!name) return;
+    if (!recordCrates.includes(name)) onToggle(recordId, name);
+    setDraft('');
+    setOpen(false);
+  };
+
+  return (
+    <>
+      <button ref={btnRef} type="button" onClick={() => (open ? setOpen(false) : openMenu())}
+        aria-label={t('tracks.addToCrate')} aria-haspopup="menu" aria-expanded={open} title={t('tracks.addToCrate')}
+        className="relative rounded-full flex items-center justify-center transition-all shrink-0"
+        style={{ width: 30, height: 30, background: inCount ? 'rgba(var(--fg),0.08)' : 'transparent', border: '1px solid rgba(var(--fg),0.13)', color: inCount ? 'rgb(var(--fg))' : 'rgba(var(--fg),0.5)' }}>
+        <Stack size={13} weight={inCount ? 'fill' : 'regular'} />
+        <span aria-hidden="true" className="absolute flex items-center justify-center rounded-full"
+          style={{ right: -4, top: -4, width: 14, height: 14, background: 'rgb(var(--fg))', color: 'rgb(var(--bg))', fontSize: 9, fontWeight: 700, lineHeight: 1 }}>
+          {inCount ? inCount : <Plus size={8} weight="bold" />}
+        </span>
+      </button>
+      {open && pos && createPortal(
+        <>
+          <div className="fixed inset-0 z-[60]" onClick={() => setOpen(false)} />
+          <div role="menu" data-crate-menu="" className="fixed z-[61] rounded-2xl overflow-hidden py-1.5"
+            style={{ ...pos, maxHeight: 340, overflowY: 'auto', background: 'rgba(var(--bg),0.98)', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)', border: '1px solid rgba(var(--fg),0.14)', boxShadow: '0 24px 60px -12px rgba(0,0,0,0.45)' }}>
+            <div className="px-3.5 pt-1.5 pb-2 font-mono text-[10px] tracking-[0.16em] uppercase" style={{ color: 'rgba(var(--fg),0.45)' }}>{t('tracks.crateNote')}</div>
+            {allCrates.map(c => {
+              const on = recordCrates.includes(c);
+              return (
+                <button key={c} type="button" role="menuitemcheckbox" aria-checked={on} onClick={() => onToggle(recordId, c)}
+                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-left transition-colors"
+                  style={{ background: on ? 'rgba(var(--fg),0.07)' : 'transparent' }}>
+                  <span className="flex items-center justify-center rounded-[4px] shrink-0" style={{ width: 14, height: 14, border: '1px solid rgba(var(--fg),0.4)', background: on ? 'rgb(var(--fg))' : 'transparent', color: 'rgb(var(--bg))' }}>
+                    {on && <Check size={9} weight="bold" />}
+                  </span>
+                  <span className="flex-1 truncate font-mono text-[12px] tracking-[0.08em] uppercase" style={{ color: on ? 'rgb(var(--fg))' : 'rgba(var(--fg),0.7)' }}>{c}</span>
+                </button>
+              );
+            })}
+            <form onSubmit={e => { e.preventDefault(); addNew(); }} className="flex items-center gap-2 px-3 pt-2 mt-1" style={{ borderTop: allCrates.length ? '1px solid rgba(var(--fg),0.1)' : 'none' }}>
+              <Plus size={12} style={{ color: 'rgba(var(--fg),0.5)', flexShrink: 0 }} />
+              <input value={draft} onChange={e => setDraft(e.target.value)} placeholder={t('tracks.newCratePh')} aria-label={t('tracks.newCrate')} autoFocus={!allCrates.length}
+                className="flex-1 min-w-0 bg-transparent outline-none font-mono text-[13px] py-1.5" style={{ color: 'rgb(var(--fg))' }} />
+              <button type="submit" disabled={!draft.trim()} className="font-mono text-[11px] tracking-[0.12em] uppercase px-2.5 py-1 rounded-full"
+                style={{ background: draft.trim() ? 'rgb(var(--fg))' : 'transparent', color: draft.trim() ? 'rgb(var(--bg))' : 'rgba(var(--fg),0.35)', border: '1px solid rgba(var(--fg),0.2)' }}>{t('tracks.newCrateAdd')}</button>
+            </form>
+          </div>
+        </>,
+        document.body,
+      )}
+    </>
   );
 }
 
