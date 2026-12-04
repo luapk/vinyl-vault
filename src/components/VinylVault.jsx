@@ -1459,14 +1459,36 @@ export default function VinylVault() {
               // accessible name on exactly the screens most people use.
               aria-label={label}
               aria-current={appView === id ? 'page' : undefined}
-              className="shrink-0 flex items-center gap-1.5 px-2 py-1.5 rounded-full text-[14px] tracking-[0.12em] uppercase font-mono transition-all"
+              // The selected tab is the Skip pill (ReelPill): a solid body, a
+              // keyline in the page colour, and a ring standing off it. On a
+              // phone the bar leaves it about 44px, so there it folds to a coin
+              // with the icon alone; from sm up it carries its name and the
+              // icon in a disc. Acid in dark only: light mode is ink and white.
+              className={appView === id
+                ? "shrink-0 flex items-center gap-2 rounded-full font-mono font-bold uppercase text-[12px] tracking-[0.16em] transition-all p-[9px] sm:py-[5px] sm:pl-[18px] sm:pr-[5px]"
+                : "shrink-0 flex items-center gap-1.5 px-2 py-1.5 rounded-full text-[14px] tracking-[0.12em] uppercase font-mono transition-all"}
               style={appView === id
-                ? { background: `rgba(${navAccentRGB},0.15)`, border: `1px solid rgba(${navAccentRGB},0.35)`, color: `rgb(${navAccentRGB})`, boxShadow: `0 0 12px -4px rgba(${navAccentRGB},0.3)` }
+                ? { background: isDark ? ACID : '#0a0a0d', color: isDark ? '#0d0c0a' : '#ffffff',
+                    // Ring and keyline are drawn INSIDE the box: the nav row
+                    // scrolls sideways, and anything outside a button (an
+                    // outline, a shadow) is clipped top and bottom by it.
+                    border: 'none', boxShadow: `inset 0 0 0 2px ${isDark ? ACID : '#0a0a0d'}, inset 0 0 0 4px ${isDark ? '#0d0c0a' : 'var(--bg-hex)'}` }
                 : { background: "transparent", border: `1px solid rgba(var(--fg),${isDark ? 0.07 : 0.15})`, color: `rgba(var(--fg),${isDark ? 0.4 : 0.6})` }
               }
             >
+              {appView === id ? (
+                <>
+                  <span className="sm:hidden relative inline-flex items-center"><Icon size={16} weight="bold" /></span>
+                  <span className="hidden sm:inline whitespace-nowrap" style={{ marginRight: '-0.16em' }}>{label}</span>
+                  <span aria-hidden="true" className="hidden sm:flex items-center justify-center rounded-full shrink-0"
+                    style={{ width: 26, height: 26, background: isDark ? '#0d0c0a' : '#ffffff', color: isDark ? ACID : '#0a0a0d' }}>
+                    <Icon size={13} weight="bold" />
+                  </span>
+                </>
+              ) : (
+              <>
               <span className="relative inline-flex items-center">
-                <Icon size={16} weight={appView === id ? "bold" : "regular"} />
+                <Icon size={16} weight="regular" />
                 {badge > 0 && (
                   <span style={{ position: 'absolute', top: -5, right: -5, minWidth: 14, height: 14, borderRadius: 7, background: '#22c55e', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 700, color: '#000', lineHeight: 1, padding: '0 3px' }}>
                     {badge > 9 ? '9+' : badge}
@@ -1478,7 +1500,12 @@ export default function VinylVault() {
                   </span>
                 )}
               </span>
-              <span className="hidden sm:inline">{label}</span>
+              {/* Unselected names wait for lg. From sm the selected tab is the
+                  full pill, name and disc, and with three more names beside it
+                  the row scrolled at 768 (and had always overflowed at 640). */}
+              <span className="hidden lg:inline">{label}</span>
+              </>
+              )}
             </button>
           ))}
         </nav>

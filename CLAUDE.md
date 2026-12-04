@@ -78,9 +78,19 @@ the line at 360, 390, 430 and 768 with four tabs. The room for the script came
 from the nav's own padding (`px-2`), not from shrinking the mark, and the test
 asserts the logo is never taken below 84 to buy space.
 
-Two widths still overflow and are deliberately not claimed: 320, and 640,
-where the tab labels appear and cost about 90px on their own. Both were worse
-before this change. 640 predates the script and is its own problem.
+One width still overflows and is deliberately not claimed: 320. 640 used to
+as well, where the tab labels appeared and cost about 90px on their own; that
+went with the selected-tab pill below.
+
+**The selected tab is the Skip pill** (`ReelPill`'s look): a solid body, a
+keyline in the page colour and a ring standing off it, acid in dark and ink
+and white in light. On a phone the bar leaves it about 44px, so below `sm` it
+folds to a coin with the icon alone; from `sm` it carries its name and the
+icon in a disc, and the UNSELECTED tabs stay icon-only until `lg`. With all
+four names showing beside the full pill the row scrolled at 768, which is what
+the header specs caught. The ring and keyline are inset box-shadows, never an
+`outline`: the nav row scrolls sideways, so anything drawn outside a button
+is clipped top and bottom by it.
 
 **The tagline lives in the home screen's eyebrow slot instead**, where
 "New scan" used to be. That slot was labelling a screen you had already
