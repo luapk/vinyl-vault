@@ -6645,15 +6645,16 @@ function CrateAdder({ recordId, recordCrates = [], allCrates = [], onToggle }) {
 
   return (
     <>
+      {/* A plain plus. It used to carry a stack icon and a badge counting the
+          crates the record was already in, which on a filed collection put a
+          "1" on nearly every row and read as noise. Which crates it is in is
+          in the menu (ticked) and on hover. */}
       <button ref={btnRef} type="button" onClick={() => (open ? setOpen(false) : openMenu())}
-        aria-label={t('tracks.addToCrate')} aria-haspopup="menu" aria-expanded={open} title={t('tracks.addToCrate')}
-        className="relative rounded-full flex items-center justify-center transition-all shrink-0"
-        style={{ width: 30, height: 30, background: inCount ? 'rgba(var(--fg),0.08)' : 'transparent', border: '1px solid rgba(var(--fg),0.13)', color: inCount ? 'rgb(var(--fg))' : 'rgba(var(--fg),0.5)' }}>
-        <Stack size={13} weight={inCount ? 'fill' : 'regular'} />
-        <span aria-hidden="true" className="absolute flex items-center justify-center rounded-full"
-          style={{ right: -4, top: -4, width: 14, height: 14, background: 'rgb(var(--fg))', color: 'rgb(var(--bg))', fontSize: 9, fontWeight: 700, lineHeight: 1 }}>
-          {inCount ? inCount : <Plus size={8} weight="bold" />}
-        </span>
+        aria-label={t('tracks.addToCrate')} aria-haspopup="menu" aria-expanded={open}
+        title={inCount ? `${t('tracks.addToCrate')} (${recordCrates.join(', ')})` : t('tracks.addToCrate')}
+        className="rounded-full flex items-center justify-center transition-all shrink-0"
+        style={{ width: 30, height: 30, background: open ? 'rgba(var(--fg),0.08)' : 'transparent', border: '1px solid rgba(var(--fg),0.13)', color: 'rgba(var(--fg),0.6)' }}>
+        <Plus size={13} weight="bold" />
       </button>
       {open && pos && createPortal(
         <>

@@ -1270,7 +1270,9 @@ no longer has is not asked about twice.
 - **Crate editing**: in the record detail panel (click a card in grid view),
   and from any track row on the Tracks tab. The carousel view is read-only for
   crates. **A crate holds records, not tracks** (`crates[]` lives on the
-  record), so "Add to crate" on a track (`CrateAdder`, `VinylVault.jsx`) files
+  record), so "Add to crate" on a track (`CrateAdder`, `VinylVault.jsx`, a plain
+  plus: a badge counting the record's crates put a "1" on nearly every row of a
+  filed collection and read as noise) files
   the RECORD the track is on, and its menu says so. Ticking a crate adds that
   one name to that one record and ticking it again takes it off; a new crate
   typed into the menu lands on that record only. The menu is portalled to the

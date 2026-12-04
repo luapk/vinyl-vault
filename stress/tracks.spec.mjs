@@ -94,6 +94,7 @@ test('add to crate files the record, toggles back off, and takes a new crate', a
   await expect(menu).toHaveCount(0);
   await expect.poll(() => crates('trk-rec-2'), { timeout: 10_000 }).toEqual(['Peak Time']);
   expect(await crates('trk-rec-3')).toEqual([]);
-  // The row now says the record is in one crate.
-  await expect(row(page, 'Track 2-1').getByRole('button', { name: 'Add to crate' })).toContainText('1');
+  // The row names the record's crate on hover, and carries no count badge.
+  await expect(row(page, 'Track 2-1').getByRole('button', { name: 'Add to crate' })).toHaveAttribute('title', /Peak Time/);
+  await expect(row(page, 'Track 2-1').getByRole('button', { name: 'Add to crate' })).toHaveText('');
 });
