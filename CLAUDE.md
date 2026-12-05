@@ -1325,9 +1325,11 @@ no longer has is not asked about twice.
   had been filed, so in "recently added" it looked as if the save had failed.
   One user saved a record owned since months earlier several times, then
   re-identified a different record onto the same release to make it stick,
-  which made a real duplicate. The result screen now answers Save with
-  "Already in your collection. Add it again?" (`data-already-owned`): No saves
-  nothing, Yes adds a SECOND record (`addRecord(..., { asCopy: true })`, which
+  which made a real duplicate. Save now raises a sheet
+  (`DuplicateSheet.jsx`, `data-already-owned`), "You already have this one",
+  with the owned copy (and the day it was added) beside this scan, so the
+  answer is visible before the question. "Don't add it", a tap outside or
+  Escape saves nothing; "Add a second copy" adds a SECOND record (`addRecord(..., { asCopy: true })`, which
   skips the merge) and leaves the first and its crates untouched. Batch and
   disambiguation saves still merge, and a merge now moves the record to the
   front. Re-identify onto a release already filed says how many copies there

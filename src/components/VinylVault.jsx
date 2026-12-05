@@ -41,6 +41,7 @@ import { flyCover } from '../lib/coverFlight.js';
 import { BadgeCelebration, BadgesPanel } from './Badges.jsx';
 import { planAllCelebrations, loadLedger, saveLedger, allUnlockDates, measureAll, suiteLedger } from '../lib/badges.js';
 import ImportProgress from './ImportProgress.jsx';
+import DuplicateSheet from './DuplicateSheet.jsx';
 import { useFileImport, ImportStatusList, ImportSummary, ImportShapeWarning } from './FileImport.jsx';
 import { detectBarcode, loadBarcodeDetector } from '../lib/barcodeScanner.js';
 import { safeSetItem } from '../lib/localCache.js';
@@ -2556,19 +2557,13 @@ function ResultView({ release, imageUrl, accentRGB, userId, pendingCrates, setPe
             </div>
           )}
 
-          {!saved && confirmCopy && (
-            <div data-already-owned role="alertdialog" aria-label={t('result.alreadyOwned')} className="rounded-xl px-4 py-3 space-y-3" style={{ border: '1px solid rgba(var(--fg),0.18)', background: 'rgba(var(--fg),0.04)' }}>
-              <p className="text-[14px] font-mono leading-snug" style={{ color: 'rgba(var(--fg),0.8)' }}>{t('result.alreadyOwned')}</p>
-              <div className="flex gap-2">
-                <button onClick={() => { setConfirmCopy(false); onSave(images[imgIdx] || imageUrl, { mediaCondition: pendingMedia, sleeveCondition: pendingSleeve }, addedCovers, { asCopy: true }); }}
-                  className="flex-1 py-2.5 rounded-xl text-[13px] tracking-[0.16em] uppercase font-mono vv-save-btn">{t('common.yes')}</button>
-                <button onClick={() => setConfirmCopy(false)}
-                  className="flex-1 py-2.5 rounded-xl text-[13px] tracking-[0.16em] uppercase font-mono" style={{ border: '1px solid rgba(var(--fg),0.18)', color: 'rgba(var(--fg),0.7)' }}>{t('common.no')}</button>
-              </div>
-            </div>
+          {!saved && confirmCopy && owned && (
+            <DuplicateSheet owned={owned} scanCover={images[imgIdx] || imageUrl || release.coverUrl} scan={release}
+              onAdd={() => { setConfirmCopy(false); onSave(images[imgIdx] || imageUrl, { mediaCondition: pendingMedia, sleeveCondition: pendingSleeve }, addedCovers, { asCopy: true }); }}
+              onCancel={() => setConfirmCopy(false)} />
           )}
 
-          {!(confirmCopy && !saved) && <button onClick={() => saved ? onReset() : owned ? setConfirmCopy(true) : onSave(images[imgIdx] || imageUrl, { mediaCondition: pendingMedia, sleeveCondition: pendingSleeve }, addedCovers)}
+          <button onClick={() => saved ? onReset() : owned ? setConfirmCopy(true) : onSave(images[imgIdx] || imageUrl, { mediaCondition: pendingMedia, sleeveCondition: pendingSleeve }, addedCovers)}
             className={`w-full py-3 rounded-xl text-[15px] tracking-[0.2em] uppercase font-mono transition-all${saved ? '' : ' vv-save-btn'}`}
             style={saved
               ? { background: "rgba(100,210,120,0.18)", border: "1px solid rgba(100,210,120,0.50)", color: "rgb(140,230,160)", boxShadow: "0 0 24px -8px rgba(100,210,120,0.4)" }
@@ -2576,7 +2571,7 @@ function ResultView({ release, imageUrl, accentRGB, userId, pendingCrates, setPe
             {saved
               ? <span className="flex items-center justify-center gap-2"><Check size={14} weight="bold" />{t('result.saved')}</span>
               : t('result.save')}
-          </button>}
+          </button>
         </div>
       </GlassSection>
 

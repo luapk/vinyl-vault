@@ -7,9 +7,10 @@
 // saved again, and in the end re-identified a different record onto the same
 // release to make it stick, which left two rows for one record.
 //
-// Now the save asks first: "Already in your collection. Add it again?" No
-// saves nothing; Yes adds a second copy, at the top, and leaves the first one
-// (and its crates) exactly as it was.
+// Now Save raises a sheet, "You already have this one", with the owned copy
+// beside this scan. "Don't add it" (or a tap outside) saves nothing; "Add a
+// second copy" adds one, at the top, and leaves the first one (and its crates)
+// exactly as it was.
 import { test, expect } from '@playwright/test';
 import { control, resetMock, mockState, signIn, stubApi, JON, DATA_COVER, discogsMatch } from './helpers.mjs';
 
@@ -19,7 +20,7 @@ const old = (i, discogsId, savedAt) => ({
   identified: true, savedAt, images: [], tags: [], genres: [], crates: i === 1 ? ['Keepers'] : [], tracklist: [],
 });
 
-test('saving a release already owned asks first: No saves nothing, Yes adds a second copy', async ({ page, context }) => {
+test('saving a release already owned raises the sheet: don\'t add saves nothing, add a second copy does', async ({ page, context }) => {
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   await resetMock();
@@ -54,8 +55,15 @@ test('saving a release already owned asks first: No saves nothing, Yes adds a se
 
   // No: nothing is saved, and the save button comes back.
   await save.click();
-  await expect(prompt).toContainText('Already in your collection. Add it again?');
-  await prompt.getByRole('button', { name: 'No', exact: true }).click();
+  await expect(prompt).toContainText('You already have this one');
+  await expect(prompt).toContainText('Yours');
+  await expect(prompt).toContainText('This scan');
+  await prompt.getByRole('button', { name: "Don't add it" }).click();
+  await expect(prompt).toHaveCount(0);
+  // A tap outside the sheet is a no as well.
+  await save.click();
+  await expect(prompt).toBeVisible();
+  await page.mouse.click(20, 20);
   await expect(prompt).toHaveCount(0);
   await expect(save).toBeVisible();
   await page.waitForTimeout(1500);
@@ -64,7 +72,7 @@ test('saving a release already owned asks first: No saves nothing, Yes adds a se
 
   // Yes: a second record, on top, and the first left exactly as it was.
   await save.click();
-  await prompt.getByRole('button', { name: 'Yes', exact: true }).click();
+  await prompt.getByRole('button', { name: 'Add a second copy' }).click();
   await expect(page.getByRole('button', { name: /Saved to collection/i })).toBeVisible();
   await expect.poll(async () => (await mockState()).records.length, { timeout: 10_000 }).toBe(5);
   const first = (await mockState()).records.find(r => r.data.id === 'resave-1').data;

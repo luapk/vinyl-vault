@@ -601,3 +601,12 @@ body {
   .fs-glide { animation: none; left: calc(50% - 22px); }
   .fs-land, .fs-pulse { animation: none; }
 }
+
+/* "You already have this one" (DuplicateSheet.jsx): the primary is acid in
+   dark and ink in light, like the selected nav pill. */
+.dup-primary { background: #cafe04; color: #08080c; border: none; }
+[data-theme="light"] .dup-primary { background: #0a0a0d; color: #ffffff; }
+.dup-primary:hover { opacity: 0.9; }
+@keyframes dupFade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes dupSheetIn { from { transform: translateY(40px) } to { transform: none } }
+@media (prefers-reduced-motion: reduce) { [data-already-owned] { animation: none !important; } }
