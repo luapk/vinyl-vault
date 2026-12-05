@@ -660,6 +660,7 @@ src/
     CrateDig.jsx       # the collection carousels (angled stack, cover flow) + the Lab's crate dig
     CrateWall.jsx      # Lab: the three.js crate wall
     LanguageSelect.jsx # the language switch (pricing, sign-in, account panel)
+    ImportProgress.jsx # the import loader: source to Found Sound, count, time left
   hooks/
     useAuth.js         # Supabase auth state + sign in/out/oauth
     useCollection.js   # collection state, localStorage + Supabase sync
@@ -1178,6 +1179,22 @@ no longer has is not asked about twice.
   display serif, the short line in mono caps. Bold Hanken was tried and read
   as a different product dropped into the page. The File pill is gated on Selector and shows a lock rather than
   disappearing: a way in going missing is worse than one naming its price.
+- **The import loader says where, how far and how long** (`ImportProgress.jsx`,
+  shared by the Discogs collection import and both file-import routes). The
+  Discogs wordmark (or a CSV outline) on the left, the Found Sound script on
+  the right, and one hairline between them with a single light gliding across
+  (`.fs-glide` in `index.css`; still under reduced motion). Under it, once each:
+  the count, a two-tone bar (matched, and rows to check), and the time left.
+  The time left is MEASURED from the run's own pace once it has three rows,
+  and before that taken from the known pace (`PRIOR_SECONDS`): a Discogs
+  collection is 100 records a request and done in seconds, a file is one
+  lookup a row under `IMPORT_RATE_CAP` and a thousand rows is twenty minutes
+  or more, so one fixed rate would lie about one of them. "Keeps going if you
+  close the app" shows only for a server-side job (`fileBackground`): the
+  in-browser fallback stops with the tab, and promising otherwise would lose
+  somebody's run. `public/discogs-logo-white.png` is the user-supplied mark,
+  keyed to white on transparent; light mode turns it black with a filter.
+  Guarded by `stress/import.spec.mjs` and the unit test beside the component.
 - **A list can be pasted, not just uploaded**: the account panel's import
   section takes a pasted list in the same formats as a file, because on a phone
   saving a file and then finding it in the picker is most of the work. Both

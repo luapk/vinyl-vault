@@ -292,6 +292,10 @@ export function useFileImport(onAddRecordsBulk, { collection, onUpdateRecord, on
   // File import (CSV / text) state
   const [fileImporting, setFileImporting] = useState(false);
   const [fileProgress, setFileProgress] = useState({ done: 0, total: 0, matched: 0 });
+  // True while the run is a server-side job, the only kind that carries on
+  // with the app closed. The loader says so only then: the in-browser fallback
+  // stops when the tab does, and promising otherwise would lose somebody's run.
+  const [fileBackground, setFileBackground] = useState(false);
   const [fileResult, setFileResult] = useState(null);
   const [fileError, setFileError] = useState('');
   // Per-row live status: 'pending' | 'searching' | 'waiting' | 'added' | 'draft' | 'skipped'
@@ -356,6 +360,7 @@ export function useFileImport(onAddRecordsBulk, { collection, onUpdateRecord, on
   // rejoins the same run rather than starting a new one.
   const watchJob = useCallback((jobId) => {
     jobIdRef.current = jobId;
+    setFileBackground(true);
     setFileImporting(true);
     let stop = false;
     // Re-kick state: the cursor last seen, and when it last moved.
@@ -437,6 +442,7 @@ export function useFileImport(onAddRecordsBulk, { collection, onUpdateRecord, on
   async function runInBrowser(rows, overflow) {
     const budget = createRateWindow();
     setFileItems(rows.map(r => ({ artist: r.artist, title: r.title, status: 'pending' })));
+    setFileBackground(false);
     setFileProgress({ done: 0, total: rows.length, matched: 0 });
 
     let matched = 0, drafts = 0, added = 0, skipped = 0, stopped = false, stoppedReason = null;
@@ -618,6 +624,7 @@ export function useFileImport(onAddRecordsBulk, { collection, onUpdateRecord, on
     if (!onUpdateRecord) { setFileImporting(false); return; }
     const budget = createRateWindow();
     setFileItems(drafts.map(d => ({ artist: d.artist, title: d.title, status: 'pending' })));
+    setFileBackground(false);
     setFileProgress({ done: 0, total: drafts.length, matched: 0 });
 
     let matched = 0, stopped = false, stoppedReason = null;
@@ -676,7 +683,7 @@ export function useFileImport(onAddRecordsBulk, { collection, onUpdateRecord, on
   }
 
   return {
-    fileImporting, fileProgress, fileResult, fileError, fileItems,
+    fileImporting, fileProgress, fileBackground, fileResult, fileError, fileItems,
     cancelFileImport, importFileRef, importListRef,
     resetFileImport, handleImportFile, stopImport,
     pastedList, setPastedList, importPastedList,

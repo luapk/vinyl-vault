@@ -276,3 +276,28 @@ test('a Selector account still gets the importer', async ({ page, context }) => 
   await fileImportInput(page).setInputFiles(csvFile([{ artist: 'Aphex Twin', title: 'Selected Ambient Works' }]));
   await expect(page.getByText(/Imported|added/i).first()).toBeVisible({ timeout: 25_000 });
 });
+
+// The loader: while a list imports, the screen says where the records are
+// going, how many are in and how long is left, in place of the bare grey bar
+// that said none of that.
+test('an import shows the transfer loader with a count and the time left', async ({ page, context }) => {
+  await stubApi(context);
+  let n = 0;
+  await context.route('**/api/discogs-search', async (route) => {
+    await new Promise(r => setTimeout(r, 900));
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ matches: [discogsMatch(++n)], remaining: 55, requests: 1 }) });
+  });
+  await signIn(page);
+  const box = await openPasteImport(page);
+  await box.fill(Array.from({ length: 6 }, (_, i) => `Artist ${i} - Album ${i}`).join('\n'));
+  await page.getByRole('button', { name: /Import pasted list/ }).click();
+
+  const loader = page.locator('[data-import-progress="file"]');
+  await expect(loader).toBeVisible({ timeout: 15_000 });
+  await expect(loader.locator('.fs-glide')).toHaveCount(1);
+  await expect(loader).toContainText('of 6');
+  await expect(loader.locator('[data-import-eta]')).toHaveText(/left/i);
+  await expect(loader.getByRole('progressbar')).toBeVisible();
+  await expect(page.getByText('Added 6 records')).toBeVisible({ timeout: 60_000 });
+  await expect(loader).toHaveCount(0);
+});

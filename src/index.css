@@ -572,3 +572,32 @@ body {
    clearly enough to read as scrollable. */
 .vv-nav-row { scrollbar-width: none; -ms-overflow-style: none; }
 .vv-nav-row::-webkit-scrollbar { display: none; }
+
+/* The import loader (ImportProgress.jsx). --mark is acid in dark and ink in
+   light: acid on the pale page measures 1.11:1, and light mode carries no acid. */
+.fs-import { --mark: #cafe04; }
+[data-theme="light"] .fs-import { --mark: #0a0a0d; }
+.fs-logo-light { display: none; }
+[data-theme="light"] .fs-logo-light { display: block; }
+[data-theme="light"] .fs-logo-dark { display: none; }
+[data-theme="light"] .fs-discogs { filter: brightness(0); }
+.fs-lane { position: relative; flex: 1; height: 1px; margin: 0 16px; background: rgba(var(--fg), 0.18); }
+.fs-glide {
+  position: absolute; top: -1px; width: 44px; height: 3px; border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--mark));
+  box-shadow: 0 0 10px var(--mark);
+  animation: fsGlide 1.9s cubic-bezier(.65, 0, .35, 1) infinite;
+}
+[data-theme="light"] .fs-glide { box-shadow: none; }
+.fs-land {
+  position: absolute; right: -4px; top: -4px; width: 9px; height: 9px; border-radius: 50%;
+  border: 1px solid var(--mark); opacity: 0; animation: fsLand 1.9s linear infinite;
+}
+.fs-pulse { animation: fsPulse 1.6s ease-in-out infinite; }
+@keyframes fsGlide { 0% { left: 0; opacity: 0 } 15% { opacity: 1 } 85% { opacity: 1 } 100% { left: calc(100% - 44px); opacity: 0 } }
+@keyframes fsLand { 0%, 78% { opacity: 0; transform: scale(.6) } 88% { opacity: 1; transform: scale(1) } 100% { opacity: 0; transform: scale(1.8) } }
+@keyframes fsPulse { 50% { opacity: .35 } }
+@media (prefers-reduced-motion: reduce) {
+  .fs-glide { animation: none; left: calc(50% - 22px); }
+  .fs-land, .fs-pulse { animation: none; }
+}

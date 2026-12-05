@@ -40,6 +40,7 @@ import { createPortal } from 'react-dom';
 import { flyCover } from '../lib/coverFlight.js';
 import { BadgeCelebration, BadgesPanel } from './Badges.jsx';
 import { planAllCelebrations, loadLedger, saveLedger, allUnlockDates, measureAll, suiteLedger } from '../lib/badges.js';
+import ImportProgress from './ImportProgress.jsx';
 import { useFileImport, ImportStatusList, ImportSummary, ImportShapeWarning } from './FileImport.jsx';
 import { detectBarcode, loadBarcodeDetector } from '../lib/barcodeScanner.js';
 import { safeSetItem } from '../lib/localCache.js';
@@ -1916,7 +1917,7 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
   // Same hook the account panel uses, so a list imported from here is matched
   // and de-duplicated by exactly the same rules.
   const {
-    fileImporting, fileProgress, fileResult, fileError, fileItems,
+    fileImporting, fileProgress, fileBackground, fileResult, fileError, fileItems,
     importFileRef, importListRef, resetFileImport, handleImportFile,
     stopImport, fileConfirm, confirmImport,
     unmatchedCount, retryUnmatched,
@@ -2139,19 +2140,10 @@ function IdleView({ onUpload, onBarcode, onBatch, onAddRecordsBulk, onUpdateReco
             )}
 
             {fileImporting && (
-              <>
-                <div style={{ height: 6, borderRadius: 3, background: 'rgba(var(--fg),0.06)', overflow: 'hidden', marginBottom: 8 }}>
-                  <div style={{ height: '100%', borderRadius: 3, background: 'rgba(var(--fg),0.35)', width: fileProgress.total > 0 ? `${Math.min((fileProgress.done / fileProgress.total) * 100, 100)}%` : '0%', transition: 'width 0.3s' }} />
-                </div>
-                <p style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.5)', marginBottom: 8 }}>
-                  {fileProgress.done} / {fileProgress.total} · {t('import.matched', { count: fileProgress.matched })}
-                </p>
+              <ImportProgress kind="file" done={fileProgress.done} total={fileProgress.total} matched={fileProgress.matched}
+                background={fileBackground} onStop={stopImport} stopLabel={t('import.stop')}>
                 <ImportStatusList items={fileItems} listRef={importListRef} />
-                <button onClick={stopImport}
-                  style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.4)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
-                  {t('import.stop')}
-                </button>
-              </>
+              </ImportProgress>
             )}
 
             {!fileImporting && fileResult && (
@@ -4366,7 +4358,7 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
   // File import (CSV / text). Shared with the Import card on the home screen,
   // so both run exactly the same matching and duplicate rules.
   const {
-    fileImporting, fileProgress, fileResult, fileError, fileItems,
+    fileImporting, fileProgress, fileBackground, fileResult, fileError, fileItems,
     importFileRef, importListRef,
     resetFileImport, handleImportFile, stopImport,
     pastedList, setPastedList, importPastedList,
@@ -4672,25 +4664,8 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
               </>
             )}
             {importing && (
-              <div>
-                <div style={{ height: 6, borderRadius: 3, background: 'rgba(var(--fg),0.06)', overflow: 'hidden', marginBottom: 8 }}>
-                  <div style={{
-                    height: '100%',
-                    borderRadius: 3,
-                    background: 'rgba(var(--fg),0.35)',
-                    width: importProgress.total > 0 ? `${Math.min((importProgress.done / importProgress.total) * 100, 100)}%` : '0%',
-                    transition: 'width 0.3s',
-                  }} />
-                </div>
-                <p style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.5)', marginBottom: 10 }}>
-                  {importProgress.total > 0 ? t('acct.progress', { done: importProgress.done, count: importProgress.total }) : t('common.starting')}
-                </p>
-                <button
-                  onClick={() => { cancelImport.current = true; }}
-                  style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.4)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
-                  {t('common.cancel')}
-                </button>
-              </div>
+              <ImportProgress kind="discogs" done={importProgress.done} total={importProgress.total}
+                onStop={() => { cancelImport.current = true; }} stopLabel={t('common.cancel')} />
             )}
             {!importing && importResult && (
               <div>
@@ -4822,23 +4797,10 @@ function AccountModal({ user, profile, accentRGB, isDark, onOpenBadges, onToggle
               </>
             )}
             {fileImporting && (
-              <div>
-                <div style={{ height: 6, borderRadius: 3, background: 'rgba(var(--fg),0.06)', overflow: 'hidden', marginBottom: 8 }}>
-                  <div style={{
-                    height: '100%', borderRadius: 3, background: 'rgba(var(--fg),0.35)',
-                    width: fileProgress.total > 0 ? `${Math.min((fileProgress.done / fileProgress.total) * 100, 100)}%` : '0%',
-                    transition: 'width 0.3s',
-                  }} />
-                </div>
-                <p style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.5)', marginBottom: 8 }}>
-                  {fileProgress.done} / {fileProgress.total} · {t('import.matched', { count: fileProgress.matched })}
-                </p>
+              <ImportProgress kind="file" done={fileProgress.done} total={fileProgress.total} matched={fileProgress.matched}
+                background={fileBackground} onStop={stopImport} stopLabel={t('import.stop')}>
                 <ImportStatusList items={fileItems} listRef={importListRef} />
-                <button onClick={stopImport}
-                  style={{ fontSize: 14, fontFamily: 'monospace', color: 'rgba(var(--fg),0.4)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
-                  {t('import.stop')}
-                </button>
-              </div>
+              </ImportProgress>
             )}
             {!fileImporting && fileResult && (
               <div>
