@@ -232,7 +232,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
         const gap = Math.round(-2 * y);
         if (c.cover && gap !== c.gap) {
           c.gap = gap;
-          c.cover.style.webkitBoxReflect = `below ${gap}px linear-gradient(transparent 66%, var(--refl))`;
+          c.cover.style.webkitBoxReflect = `below ${gap}px linear-gradient(transparent 72%, var(--refl))`;
         }
         if (c.shade) c.shade.style.opacity = p.shade;
         continue;
@@ -488,6 +488,10 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
       x: e.clientX, y: e.clientY, pos: posRef.current, moved: false,
       hit: hit ? Number(hit.getAttribute('data-dig-i')) : null,
       samples: [{ t: performance.now(), p: posRef.current, x: e.clientX, y: e.clientY }],
+      // A flip counts from where the stack is HEADING, not where it is: a
+      // second swipe while the first is still settling must add one more,
+      // not re-flip to the record already on its way.
+      from: Math.round(targetRef.current),
     };
     velRef.current = 0;
     kick();
@@ -552,7 +556,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
       const horiz = live || Math.abs(b.x - d.x) >= Math.abs(b.y - d.y);
       const along = horiz ? b.x - d.x : b.y - d.y;
       const speed = Math.abs(horiz ? (b.x - a.x) / dt : (b.y - a.y) / dt);
-      const from = Math.round(d.pos);
+      const from = d.from;
       velRef.current = 0;
       if (Math.abs(along) < FLIP_MIN && speed < 0.3) { goTo(from); return; }
       const steps = speed > FLIP_3 ? 3 : speed > FLIP_2 ? 2 : 1;
@@ -757,7 +761,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
                 // cover in the 3D scene made records flicker on phones. Only
                 // the strip nearest the glass shows (--refl in index.css).
                 // The gap is set per frame in apply(), for the lifted record.
-                ...(iso ? { WebkitBoxReflect: 'below 0px linear-gradient(transparent 66%, var(--refl))' } : {}),
+                ...(iso ? { WebkitBoxReflect: 'below 0px linear-gradient(transparent 72%, var(--refl))' } : {}),
               }}>
                 {r.coverUrl
                   ? <img src={r.coverUrl} alt={r.title || ''} draggable={false} decoding="async"

@@ -176,20 +176,23 @@ test('the reflections under the stack are never cut off by the stage', async ({ 
   await stubApi(context);
   const stage = await openCollection(page);
   await expect(stage).toHaveAttribute('data-intro', 'off', { timeout: 5_000 });
+  // Measured in the cover's own units, before the camera tilts and
+  // foreshortens it: the reflection hangs `gap` below the sleeve's foot and
+  // shows its nearest 28%, and the floor under the records is 0.41 of a
+  // sleeve (0.3 + ISO_FLOOR). Screen boxes of a tilted cover overstate it.
   const fit = () => page.evaluate(() => {
-    const st = document.querySelector('[data-intro]').getBoundingClientRect();
     let worst = -1e9, n = 0, reflecting = 0;
     for (const cover of document.querySelectorAll('[data-dig-i] [data-cover]')) {
       if (getComputedStyle(cover.closest('[data-dig-i]')).visibility === 'hidden') continue;
       n += 1;
       const reflect = cover.style.webkitBoxReflect || getComputedStyle(cover).webkitBoxReflect || '';
       if (reflect && reflect !== 'none') reflecting += 1;
-      const r = cover.getBoundingClientRect();
+      const S = cover.offsetHeight;
       const gap = parseFloat((reflect.match(/below\s+(-?[\d.]+)px/) || [0, 0])[1]);
-      // the visible strip: the nearest 34% of the cover (transparent 66%)
-      worst = Math.max(worst, r.bottom + gap + r.height * 0.34);
+      const strip = 1 - parseFloat((reflect.match(/transparent\s+([\d.]+)%/) || [0, 66])[1]) / 100;
+      worst = Math.max(worst, gap + strip * S - 0.41 * S);
     }
-    return { n, reflecting, overhang: worst - st.bottom };
+    return { n, reflecting, overhang: worst };
   });
   await stage.focus();
   await page.keyboard.press('ArrowRight');

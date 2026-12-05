@@ -390,7 +390,7 @@ pays for none of them until opened. Three so far:
   whole stack wobble), and nothing scales or lifts on touch.
 - **The stack stands on glass.** Each cover carries the browser's own
   reflection (`-webkit-box-reflect`), only the strip nearest the glass
-  (transparent to 66%, alpha from `--refl`), set per frame so a lifted record's
+  (transparent to 72%, so the nearest 28%; alpha from `--refl`), set per frame so a lifted record's
   reflection drops away from it. NOT a second masked copy of the cover in the
   3D scene: that is what made records flicker on phones. Light mode has no
   grey anywhere: no sleeve shadow (`--iso-shadow` 0), the receding records
