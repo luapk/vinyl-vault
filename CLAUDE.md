@@ -385,9 +385,11 @@ pays for none of them until opened. Three so far:
   screen (`ISO_EXIT`) and flipping back slides it in again: there is no pile
   on the left and nothing is see-through (both were tried and read as
   clutter). `stress/collection-carousel.spec.mjs` swipes it both ways.
-- **The camera holds still under a finger.** The phone-tilt turn ignores
-  readings while a pointer is down (a hand shifting as it swiped made the
-  whole stack wobble), and nothing scales or lifts on touch.
+- **The collection's stack does not tilt with the phone at all.** The
+  tilt (below) moved the camera as a hand moved and read as the stack
+  wobbling; it is off in live mode and stays in the Lab only. Nothing scales
+  or lifts on touch, and the Lab's tilt ignores readings while a pointer is
+  down. Asserted by `collection-carousel.spec.mjs`.
 - **The stack stands on glass.** Each cover carries the browser's own
   reflection (`-webkit-box-reflect`), only the strip nearest the glass
   (transparent to 72%, so the nearest 28%; alpha from `--refl`), set per frame so a lifted record's
@@ -406,7 +408,8 @@ pays for none of them until opened. Three so far:
   (`rubber`, at most `RUBBER` records) and springs back. Any
   touch, key or wheel ends it at once; reduced motion never plays it. The
   disc waits for it to finish. The stage carries `data-intro` for the specs.
-- **Carousel C turns with the phone.** Left-right tilt (`gamma`) away from
+- **Carousel C turns with the phone, in the Lab only** (not in the
+  collection: see above). Left-right tilt (`gamma`) away from
   however the phone was held when it opened becomes up to `TILT_RANGE` (12)
   degrees on the camera's `ry` (`tiltOffset`, a tanh so it eases out): left
   is more side on, right more face-on. Portrait only, re-levelled on

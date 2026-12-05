@@ -171,7 +171,10 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
   // Safari; a pointerdown from a finger is not) asks, once, unless a reading
   // has already arrived. Chrome has the same call and answers it silently.
   const tiltRef = useRef({ base: null, target: 0, cur: 0, raf: 0 });
-  const tiltOn = iso && !reducedMotion() && typeof window !== 'undefined' && !!window.DeviceOrientationEvent;
+  // Not in the collection (live): the tilt turned the camera as a hand moved,
+  // and in everyday use that read as the stack wobbling, not as a feature.
+  // The Lab keeps it.
+  const tiltOn = iso && !live && !reducedMotion() && typeof window !== 'undefined' && !!window.DeviceOrientationEvent;
   const tiltAskRef = useRef(tiltOn && typeof window.DeviceOrientationEvent.requestPermission === 'function');
   const restCam = () => ({ ...CAM_REST, ry: CAM_REST.ry + tiltRef.current.cur });
 

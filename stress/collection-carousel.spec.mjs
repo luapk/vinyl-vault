@@ -241,3 +241,18 @@ test('a swipe flips exactly one record, the same both ways, and a long slow drag
   expect(left).toBe(true);
   expect(errors).toEqual([]);
 });
+
+// The collection's stack does not turn with the phone: the tilt moved the
+// camera as a hand moved, and read as the stack wobbling. (The Lab keeps it.)
+test('tilting the phone does not move the collection stack', async ({ page, context }) => {
+  await stubApi(context);
+  const stage = await openCollection(page);
+  await expect(stage).toHaveAttribute('data-intro', 'off', { timeout: 5_000 });
+  const cam = () => page.evaluate(() => document.querySelector('[data-dig-scene]').style.transform);
+  const before = await cam();
+  for (const g of [10, -20, 35]) {
+    await page.evaluate((gamma) => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 40, gamma })), g);
+    await page.waitForTimeout(250);
+  }
+  expect(await cam()).toBe(before);
+});
