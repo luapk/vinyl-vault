@@ -256,3 +256,29 @@ test('tilting the phone does not move the collection stack', async ({ page, cont
   }
   expect(await cam()).toBe(before);
 });
+
+// A crate chip under the carousel opens that crate: the collection filtered to
+// it, still in the carousel. It was a plain label, so a tap did nothing.
+test('tapping a crate chip under the carousel opens that crate', async ({ page, context }) => {
+  await stubApi(context);
+  await resetMock();
+  await control('/__test/seed-records', { email: USER.email, records: Array.from({ length: 12 }, (_, i) => ({
+    id: `cr${i}`, discogsId: String(8100 + i), savedAt: Date.UTC(2025, 0, 1) + (12 - i) * 864e5,
+    artist: `Artist ${i}`, title: `Album ${i}`, coverUrl: DATA_COVER, images: [], tracklist: [], tags: [], genres: [],
+    crates: i % 3 === 0 ? ['Warm Up'] : [],
+  })) });
+  await signIn(page, USER);
+  for (let k = 0; k < 6; k++) {
+    const card = page.getByRole('dialog', { name: /^Badge unlocked/ });
+    if (await card.isVisible().catch(() => false)) await card.getByRole('button', { name: 'Close' }).click();
+    else await page.waitForTimeout(250);
+  }
+  await page.getByRole('button', { name: /collection/i }).first().click();
+  const stage = page.getByLabel(/Angled stack: swipe/);
+  await expect(stage).toBeVisible({ timeout: 15_000 });
+  await expect(counter(page, 1, 12)).toBeVisible();
+  // record 0 is in Warm Up (four records: 0, 3, 6, 9)
+  await page.locator('[data-crate-chip="Warm Up"]').click();
+  await expect(counter(page, 1, 4)).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByLabel(/Angled stack: swipe/)).toBeVisible();
+});

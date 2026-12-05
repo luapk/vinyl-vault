@@ -123,6 +123,7 @@ export default {
   "coll.emptyC": " está vacía",
   "coll.emptyBody": "Escanea tu primer disco para empezar tu archivo.",
   "coll.crates": "Cajas",
+  "coll.openCrate": "Abrir la caja {name}",
   "coll.stats": "Estadísticas",
   "coll.recs": {"one": "{count} disco", "other": "{count} discos"},
   "coll.selected": "{count} seleccionados",

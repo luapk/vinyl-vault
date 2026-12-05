@@ -479,6 +479,10 @@ why each one is load-bearing:
   (`data-dig-floor`). `collection-carousel.spec.mjs` asserts every cover
   reflects, that no reflection overhangs the stage, pulled out or slotted
   back, and that the arrows stay above the fold.
+- **A crate chip under the carousel opens that crate** (`onOpenCrate` on
+  `VinylCarousel`): the collection filtered to it, search and focus cleared,
+  still in the carousel, the same as a crate chip on the Stats tab. They were
+  plain labels, so a tap did nothing. `collection-carousel.spec.mjs`.
 - **Covers keep `alt` = the title.** Specs across the suite find records by
   it (`img[alt="..."]`), and so does a screen reader.
 

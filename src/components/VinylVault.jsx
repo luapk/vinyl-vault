@@ -3020,7 +3020,8 @@ function CollectionView({ collection, syncedIds, accentRGB, accessToken, userId,
           {sortedFiltered.length === 0 && <div className="text-center py-16 text-white/40 text-sm font-mono">{t('coll.noMatch')}</div>}
 
           {viewMode === "carousel" && sortedFiltered.length > 0 && (
-            <VinylCarousel records={sortedFiltered} index={carouselIdx} onIndexChange={setCarouselIdx} onPrev={goPrev} onNext={goNext} onSelect={(r) => setDetailRecordId(r.id)} onRemove={onRemove} accentRGB={accentRGB} crateColors={crateColors} selectMode={labelSelectMode} selectedIds={selectedForLabels} onToggleSelect={onToggleLabelSelect} onUpdate={onUpdate} allCrates={allCrates} smartCrateNames={smartCrateNames} crateCounts={crateCounts} />
+            <VinylCarousel records={sortedFiltered} index={carouselIdx} onIndexChange={setCarouselIdx} onPrev={goPrev} onNext={goNext} onSelect={(r) => setDetailRecordId(r.id)} onRemove={onRemove} accentRGB={accentRGB} crateColors={crateColors} selectMode={labelSelectMode} selectedIds={selectedForLabels} onToggleSelect={onToggleLabelSelect} onUpdate={onUpdate} allCrates={allCrates} smartCrateNames={smartCrateNames} crateCounts={crateCounts}
+              onOpenCrate={(name) => { setFilterCrate(name); setFocus(null); setSearch(''); }} />
           )}
           {viewMode === "list" && sortedFiltered.length > 0 && (
             <RecordListView records={sortedFiltered} onSelect={(r) => setDetailRecordId(r.id)} onDownloadCSV={onDownloadCSV} accentRGB={accentRGB} />
@@ -3221,7 +3222,7 @@ function ImmersiveFlow({ records, index, onIndexChange, onSelect }) {
 // crates, batch select, the arrows and dots) is this component's, as before.
 // The index lives here so the arrows, dots and keys drive the stack. Opening a
 // record flies its cover into the detail (src/lib/coverFlight.js).
-function VinylCarousel({ records, index, onIndexChange, onPrev, onNext, onSelect, onRemove, accentRGB, crateColors = {}, selectMode = false, selectedIds = new Set(), onToggleSelect, onUpdate, allCrates = [], smartCrateNames = [], crateCounts = {} }) {
+function VinylCarousel({ records, index, onIndexChange, onPrev, onNext, onSelect, onRemove, accentRGB, crateColors = {}, selectMode = false, selectedIds = new Set(), onToggleSelect, onUpdate, allCrates = [], smartCrateNames = [], crateCounts = {}, onOpenCrate }) {
   const [showCratePicker, setShowCratePicker] = useState(false);
   const [cratePickerInput, setCratePickerInput] = useState('');
 
@@ -3255,8 +3256,13 @@ function VinylCarousel({ records, index, onIndexChange, onPrev, onNext, onSelect
           {(current.crates || []).map((c) => {
             const col = crateColors[c] || null;
             return (
-              <span key={c} className="inline-flex items-center text-[10px] tracking-[0.12em] uppercase px-2.5 py-1 rounded-full font-mono"
-                style={col ? pillGlassStyle(col) : {
+              // A crate chip opens that crate: the collection filtered to it,
+              // browsed in this same view. It was a plain label, so a tap did
+              // nothing, which read as broken.
+              <button type="button" key={c} onClick={() => onOpenCrate?.(c)} data-crate-chip={c}
+                title={t('coll.openCrate', { name: c })}
+                className="inline-flex items-center text-[10px] tracking-[0.12em] uppercase px-2.5 py-1 rounded-full font-mono transition-opacity active:opacity-70"
+                style={col ? { ...pillGlassStyle(col), cursor: 'pointer' } : { cursor: 'pointer',
                   background: `rgba(${accentRGB},0.10)`,
                   border: `1px solid rgba(${accentRGB},0.22)`,
                   color: 'rgba(var(--fg),0.65)',
@@ -3267,7 +3273,7 @@ function VinylCarousel({ records, index, onIndexChange, onPrev, onNext, onSelect
                     {crateCounts[c]}
                   </span>
                 )}
-              </span>
+              </button>
             );
           })}
           {!selectMode && onUpdate && (

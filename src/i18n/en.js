@@ -121,6 +121,7 @@ export default {
   "coll.emptyC": " is empty",
   "coll.emptyBody": "Scan your first record to start building your archive.",
   "coll.crates": "Crates",
+  "coll.openCrate": "Open the {name} crate",
   "coll.stats": "Stats",
   "coll.recs": {"one": "{count} rec", "other": "{count} recs"},
   "coll.selected": "{count} selected",

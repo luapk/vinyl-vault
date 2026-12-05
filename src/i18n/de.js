@@ -123,6 +123,7 @@ export default {
   "coll.emptyC": " ist leer",
   "coll.emptyBody": "Scanne deine erste Platte und fang an, dein Archiv aufzubauen.",
   "coll.crates": "Kisten",
+  "coll.openCrate": "Kiste {name} öffnen",
   "coll.stats": "Statistik",
   "coll.recs": {"one": "{count} Platte", "other": "{count} Platten"},
   "coll.selected": "{count} ausgewählt",

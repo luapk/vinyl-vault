@@ -123,6 +123,7 @@ export default {
   "coll.emptyC": " est vide",
   "coll.emptyBody": "Scanne ton premier disque pour commencer ton archive.",
   "coll.crates": "Bacs",
+  "coll.openCrate": "Ouvrir le bac {name}",
   "coll.stats": "Stats",
   "coll.recs": {"one": "{count} disque", "other": "{count} disques"},
   "coll.selected": "{count} sélectionnés",
