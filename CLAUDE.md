@@ -363,10 +363,29 @@ pays for none of them until opened. Three so far:
   spaced so a momentum tail cannot spin the stack. Flick velocity is read off
   the RAW drag position, not the detented one, or the detent's own speed-up
   between records would read as a flick. Guarded by `stress/lab.spec.mjs`.
-- **Carousel C opens on a 1.6s camera move** (`introCamera`): wide and swung
-  round (`CAM_START`), orbiting in to `CAM_REST`, the orbit leading and the
-  zoom lagging so it reads as a camera rather than a scale-up, and the
-  record in view sliding out of the row only as the camera arrives. Any
+- **Carousel C opens with a deal, then a camera move** (`introCamera`,
+  `dealIn`, `INTRO_MS` about 2.7s). It starts SIDE ON (`CAM_START`, ry -86),
+  close and low, and the `DEAL_COUNT` (20) records nearest the camera drop
+  into their slots one after another, `DEAL_STEP` 35ms apart with a small
+  overshoot. Only then does it orbit round to rest at **45 degrees**
+  (`CAM_REST`, ry -45; it rested at 32, more face-on, until the user picked
+  this in an audition), the orbit leading and the zoom lagging so it reads as
+  a camera rather than a scale-up, and the record in view sliding out as the
+  camera arrives. `ISO_AHEAD` is 20 so there are twenty to deal; the window is
+  still fixed whatever the collection size (`lab.spec.mjs` holds it at 24).
+- **Nothing stands in front of the first record.** The records in front of
+  the one in view step further aside at 45 degrees (`ISO_FRONT_ASIDE`) and
+  dim: the one you just left at 0.45, the one before that fading, nothing
+  further. So the stack opens on the front of the row, and the left fills only
+  once you move past a record.
+- **It settles on a spring timed in real seconds** (`SPRING_K`, `SPRING_DAMP`
+  in `CrateDig.jsx`), slightly under-damped. It used to close 17% of the gap
+  per frame, which settled twice as fast on a 120Hz phone as on a 60Hz one.
+  A flick hands its own speed (read over the last 80ms of the drag) to the
+  spring, so there is no hitch at release. Dragging past either end
+  stretches with resistance (`rubber`, at most `RUBBER` records) and springs
+  back. The record under a finger lifts the moment it is touched
+  (`PRESS_LIFT`), before anything moves. Any
   touch, key or wheel ends it at once; reduced motion never plays it. The
   disc waits for it to finish. The stage carries `data-intro` for the specs.
 - **Carousel C turns with the phone.** Left-right tilt (`gamma`) away from
