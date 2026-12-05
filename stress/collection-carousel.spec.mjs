@@ -167,30 +167,74 @@ test('left alone, the disc goes home and the record slots back; a move pulls the
   await expect.poll(lift, { timeout: 2_000 }).toBeGreaterThan(2);
 });
 
-// The stack stands on a gloss floor. Its reflections hang under the records,
-// and the stage's floor is sized so not one of them is cut off by the stage's
-// edge, pulled out or slotted back, while the arrows still sit above the fold.
+// The stack stands on glass. Each cover carries the browser's own reflection
+// (box-reflect, so no second copy of every cover in the 3D scene: that made
+// records flicker on phones), showing only the strip nearest the glass. The
+// stage's floor is sized so not one is cut off by the stage's edge, pulled
+// out or slotted back, while the arrows still sit above the fold.
 test('the reflections under the stack are never cut off by the stage', async ({ page, context }) => {
   await stubApi(context);
   const stage = await openCollection(page);
   await expect(stage).toHaveAttribute('data-intro', 'off', { timeout: 5_000 });
   const fit = () => page.evaluate(() => {
     const st = document.querySelector('[data-intro]').getBoundingClientRect();
-    let worst = -1e9, n = 0;
-    for (const img of document.querySelectorAll('[data-dig-i] > div[aria-hidden] img')) {
-      if (getComputedStyle(img.closest('[data-dig-i]')).visibility === 'hidden') continue;
+    let worst = -1e9, n = 0, reflecting = 0;
+    for (const cover of document.querySelectorAll('[data-dig-i] [data-cover]')) {
+      if (getComputedStyle(cover.closest('[data-dig-i]')).visibility === 'hidden') continue;
       n += 1;
-      worst = Math.max(worst, img.parentElement.getBoundingClientRect().bottom);
+      const reflect = cover.style.webkitBoxReflect || getComputedStyle(cover).webkitBoxReflect || '';
+      if (reflect && reflect !== 'none') reflecting += 1;
+      const r = cover.getBoundingClientRect();
+      const gap = parseFloat((reflect.match(/below\s+(-?[\d.]+)px/) || [0, 0])[1]);
+      // the visible strip: the nearest 34% of the cover (transparent 66%)
+      worst = Math.max(worst, r.bottom + gap + r.height * 0.34);
     }
-    return { n, overhang: worst - st.bottom };
+    return { n, reflecting, overhang: worst - st.bottom };
   });
   await stage.focus();
   await page.keyboard.press('ArrowRight');
   await page.waitForTimeout(700);
   const pulled = await fit();
   expect(pulled.n).toBeGreaterThan(0);
+  expect(pulled.reflecting).toBe(pulled.n);
   expect(pulled.overhang).toBeLessThanOrEqual(0);
   await expect.poll(async () => (await fit()).overhang, { timeout: 4_000 }).toBeLessThanOrEqual(0);
   const next = await page.getByRole('button', { name: 'Next record' }).boundingBox();
   expect(next.y + next.height).toBeLessThanOrEqual(844);
+});
+
+// The flip. One swipe is one record whatever its length, left or right
+// alike; only a deliberately fast flick takes more. Scrubbing was fiddly on
+// the 45 degree stack and easy to overshoot, and going back was harder than
+// going forward. Records flipped past slide off the left, solid: one stack.
+test('a swipe flips exactly one record, the same both ways, and a long slow drag is still one', async ({ page, context }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await stubApi(context);
+  const stage = await openCollection(page);
+  await expect(stage).toHaveAttribute('data-intro', 'off', { timeout: 5_000 });
+  const box = await stage.boundingBox();
+  const y = box.y + box.height * 0.45;
+  const swipe = async (from, to, steps) => {
+    await page.mouse.move(box.x + from, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + to, y, { steps });
+    await page.mouse.up();
+  };
+  await expect(counter(page, 1, 30)).toBeVisible();
+  await swipe(300, 180, 12);                      // left: forward one
+  await expect(counter(page, 2, 30)).toBeVisible({ timeout: 3_000 });
+  await swipe(60, 340, 40);                       // a long, slow drag right: still one
+  await expect(counter(page, 1, 30)).toBeVisible({ timeout: 3_000 });
+  await swipe(300, 180, 12);
+  await swipe(300, 180, 12);
+  await expect(counter(page, 3, 30)).toBeVisible({ timeout: 3_000 });
+  await swipe(200, 212, 3);                       // a twitch is not a flip
+  await page.waitForTimeout(600);
+  await expect(counter(page, 3, 30)).toBeVisible();
+  // the record flipped past is off the stage, not hanging about on the left
+  const left = await page.locator('[data-dig-i="1"]').evaluate(el =>
+    getComputedStyle(el).visibility === 'hidden' || el.getBoundingClientRect().right <= el.closest('[data-intro]').getBoundingClientRect().left + 1);
+  expect(left).toBe(true);
+  expect(errors).toEqual([]);
 });

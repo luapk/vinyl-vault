@@ -185,10 +185,10 @@ export const ISO_ARC = 0.045;     // radians the row bends per record (about 2.6
 export const ISO_SLIDE = 0.62;    // how far the record in view slides out of the row
 export const ISO_LIFT = 0.05;     // and how far it rises as it does
 export const ISO_OPEN = 0.07;     // the gap its neighbours open for it
-export const ISO_STEP_ASIDE = 0.5; // how far the records in front of it move aside
-export const ISO_FRONT_ASIDE = 0.55; // and further still at 45 degrees, where the one in front would cover it
+export const ISO_STEP_ASIDE = 0.5; // (kept for the tests' scale) the least a record in front must clear
+export const ISO_EXIT = 3.2;      // a record you flip past slides this far left (sleeves): off the screen
 export const ISO_AHEAD = 20;      // records rendered behind the one in view (the deal fills DEAL_COUNT)
-export const ISO_BEHIND = 3;      // records rendered in front of it
+export const ISO_BEHIND = 2;      // records rendered in front of it (sliding off, or about to slide back)
 
 const smooth = (t) => t * t * (3 - 2 * t);
 const ISO_R = ISO_GAP / ISO_ARC;  // the arc's radius, in sleeves
@@ -201,31 +201,35 @@ export function isoPose(d, S, pullGain = 1) {
   // it never jumps.
   const near = Math.max(0, 1 - a / 2);
   const part = Math.sign(d) * ISO_OPEN * near * (1 - pull);
-  // Position on the arc: the apex (d = 0) is nearest the camera side, and the
-  // row bends away from it both ways. Each sleeve faces along the arc.
-  // The records IN FRONT of it also step aside, the other way: with the scene
-  // turned face-on, the one just in front otherwise covers the left of the
-  // cover the carousel is showing. Zero at the record itself, so continuous.
-  const aside = d < 0 ? -(ISO_STEP_ASIDE * Math.max(0, 1 - a / 4) + ISO_FRONT_ASIDE * Math.min(1, a)) * (1 - pull) : 0;
-  const phi = d * ISO_ARC;
-  const ax = -ISO_R * (1 - Math.cos(phi));
-  const az = -ISO_R * Math.sin(phi);
+  // ONE stack. Ahead of the record in view the row bends away in an arc. A
+  // record you flip past does not pile up or fade: it slides, solid, off the
+  // left of the screen, and flipping back slides it in again. (Two piles, or
+  // see-through records on the left, both read as clutter in testing.)
+  let x, z, ry;
+  if (d >= 0) {
+    const phi = d * ISO_ARC;
+    x = -ISO_R * (1 - Math.cos(phi));
+    z = -ISO_R * Math.sin(phi) - part;
+    ry = phi * 180 / Math.PI;
+  } else {
+    const k = Math.min(1, a);
+    x = -ISO_EXIT * smooth(k) - Math.max(0, a - 1) * ISO_EXIT;
+    z = 0.25 * k + 0.05 * Math.max(0, a - 1) - part;
+    ry = 0;
+  }
   let opacity = 1;
   if (d > ISO_AHEAD - 1) opacity = Math.max(0, ISO_AHEAD - d);
-  // The records in front step aside dimmed: the one you just left at 0.45,
-  // the one before that fading out, nothing further. At the first record
-  // there is nothing in front at all, and the left fills only as you move.
-  if (d < 0) opacity = a < 1 ? 1 - 0.55 * a : Math.max(0, 0.45 * Math.min(1, (2.5 - a) / 0.5));
+  if (d <= -ISO_BEHIND) opacity = 0;
   return {
-    x: (ax + aside + pull * ISO_SLIDE) * S,   // the slide is toward the camera side, clear of the records in front
+    x: (x + pull * ISO_SLIDE) * S,   // the slide is toward the camera side
     y: -pull * ISO_LIFT * S,
-    z: (az - part) * S,
-    ry: phi * 180 / Math.PI,
+    z: z * S,
+    ry,
     rx: 0,
     opacity,
-    // Off the apex, both ways, a record dims: the one in prime position is the
+    // Off the apex a record recedes: the one in prime position is the
     // brightest thing in the row.
-    shade: Math.min(0.5, a * 0.07),
+    shade: d < 0 ? 0 : Math.min(0.5, a * 0.07),
   };
 }
 

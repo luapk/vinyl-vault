@@ -31,7 +31,6 @@ const SETTLE_MS = 450;        // rest this long on a record and its disc slides 
 // a disc spinning forever and a sleeve left hanging out read as stuck.
 const DISC_SHOW_MS = 1300;    // how long the disc stays out before it slides home
 const SLOT_BACK_MS = 2000;    // untouched this long, the record slots back into the row
-const REFLECT_ISO = 0.2;      // the angled stack's reflection, as a fraction of the sleeve
 const ISO_FLOOR = 0.11;       // extra floor under the live stack, so its reflections are not cut
 const REFLECT_FLOW = 0.26;     // cover flow's reflection; ends inside the in-page stage (0.44 + 0.26 < 0.725)
 // Strong at the foot of the sleeve, gone well before the end of its box, so
@@ -51,12 +50,20 @@ const WHEEL_GAP_MS = 160;     // and at most one record per this long, so a trac
 // same flick felt different on every screen. Slightly under-damped, so a
 // record arrives with the faintest give instead of stopping on a ruler.
 const SPRING_K = 210;         // stiffness, per second squared
-const SPRING_DAMP = 0.86;     // fraction of critical damping
+const SPRING_DAMP = 0.9;      // fraction of critical damping
 // Dragging past either end stretches instead of hitting a wall, and springs
 // back on release: the end of the collection should feel like an end.
 const RUBBER = 0.45;          // the most the stack gives past an end, in records
 const rubber = (over) => RUBBER * (1 - 1 / (1 + over / RUBBER));
-const PRESS_LIFT = 0.03;      // the record under a finger rises this much (of S) the moment it is touched
+// The angled stack FLIPS rather than scrubs: one swipe moves one record,
+// whatever its length, and only a deliberately fast flick takes two or three.
+// Scrubbing (finger travel mapped to records, with detents) proved fiddly on
+// the 45 degree stack and easy to overshoot; a flip cannot run away. While the
+// finger is down the front record follows it a little, so the swipe feels held.
+const FLIP_FOLLOW = 220;      // px of swipe for the front record's full follow
+const FLIP_MIN = 24;          // px: a shorter, slow swipe is no flip at all
+const FLIP_2 = 1.6;           // px/ms: a flick this fast flips two
+const FLIP_3 = 2.6;           // and this fast, three (never more)
 
 // The live collection plays the intro once per visit, not on every return to
 // the tab; the Lab plays it every time it is opened.
@@ -145,7 +152,6 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
   const rafRef = useRef(0);
   const velRef = useRef(0);                 // records per second, for the spring
   const lastTickRef = useRef(0);
-  const pressRef = useRef({ v: 0, i: null, raf: 0 }); // the touched record's lift, 0..1
   const cards = useRef(new Map());          // index -> { el, shade }
   const [base, setBase] = useState(start0); // the record in view, which also picks the mounted window
   const baseRef = useRef(start0);
@@ -210,7 +216,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
         // A real 3D scene: depth sorting is the browser's, so no z-index.
         const it = introRef.current;
         const p = isoPose(i - pos, s, it.pull);
-        let y = p.y, opacity = p.opacity, scale = 1;
+        let y = p.y, opacity = p.opacity;
         // The intro deals the records nearest the camera into the row before
         // it moves, the ones in front of the record in view first.
         if (it.on) {
@@ -218,11 +224,16 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
           y -= deal.lift * s;
           opacity *= deal.opacity;
         }
-        const pr = pressRef.current;
-        if (pr.v && pr.i === i) { y -= pr.v * PRESS_LIFT * s; scale = 1 + pr.v * 0.015; }
-        c.el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${y.toFixed(1)}px, ${p.z.toFixed(1)}px) rotateY(${p.ry.toFixed(2)}deg) rotateX(${p.rx.toFixed(2)}deg)${scale !== 1 ? ` scale(${scale.toFixed(4)})` : ''}`;
+        c.el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${y.toFixed(1)}px, ${p.z.toFixed(1)}px) rotateY(${p.ry.toFixed(2)}deg) rotateX(${p.rx.toFixed(2)}deg)`;
         c.el.style.opacity = opacity;
         c.el.style.visibility = opacity <= 0.01 ? 'hidden' : 'visible';
+        // A lifted sleeve's reflection drops away from it by twice the lift.
+        // Written only when it changes, so a resting stack is never repainted.
+        const gap = Math.round(-2 * y);
+        if (c.cover && gap !== c.gap) {
+          c.gap = gap;
+          c.cover.style.webkitBoxReflect = `below ${gap}px linear-gradient(transparent 66%, var(--refl))`;
+        }
         if (c.shade) c.shade.style.opacity = p.shade;
         continue;
       }
@@ -369,6 +380,9 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
     };
     const onOrient = (e) => {
       if (e.gamma == null) return;
+      // Never while a finger is on the stack: a hand shifting as it swipes
+      // turned the camera under it, and the whole stack wobbled on its axis.
+      if (dragRef.current) return;
       tiltAskRef.current = false;
       const angle = window.screen?.orientation?.angle ?? 0;
       if (angle % 180 !== 0) { tr.base = null; tr.target = 0; }
@@ -460,24 +474,6 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
     }
   }, [base, sorted, n]);
 
-  // The record under a finger lifts the moment it is touched, before anything
-  // moves: the stack answers the touch rather than waiting for a drag.
-  const animatePress = useCallback((to, i) => {
-    const pr = pressRef.current;
-    if (i != null) pr.i = i;
-    cancelAnimationFrame(pr.raf);
-    if (reducedMotion() || !iso) { pr.v = 0; return; }
-    const from = pr.v; let start = 0;
-    const frame = (now) => {
-      if (!start) start = now;
-      const k = Math.min(1, (now - start) / (to > from ? 110 : 220));
-      pr.v = from + (to - from) * (1 - Math.pow(1 - k, 3));
-      apply();
-      pr.raf = k < 1 ? requestAnimationFrame(frame) : 0;
-    };
-    pr.raf = requestAnimationFrame(frame);
-  }, [apply, iso]);
-  useEffect(() => () => cancelAnimationFrame(pressRef.current.raf), []);
 
   // ---- input ---------------------------------------------------------------
   const onPointerDown = (e) => {
@@ -491,10 +487,9 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
     dragRef.current = {
       x: e.clientX, y: e.clientY, pos: posRef.current, moved: false,
       hit: hit ? Number(hit.getAttribute('data-dig-i')) : null,
-      samples: [{ t: performance.now(), p: posRef.current }],
+      samples: [{ t: performance.now(), p: posRef.current, x: e.clientX, y: e.clientY }],
     };
     velRef.current = 0;
-    if (hit) animatePress(1, Number(hit.getAttribute('data-dig-i')));
     kick();
   };
   const onPointerMove = (e) => {
@@ -504,8 +499,21 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
     if (!d.moved && Math.hypot(dx, dy) < 6) return;
     // Live: a mostly vertical start is the page scrolling, not a dig. The
     // browser takes it (touch-action pan-y) and cancels this pointer.
-    if (!d.moved && (live || flow) && Math.abs(dy) > Math.abs(dx)) { dragRef.current = null; animatePress(0); goTo(baseRef.current); return; }
+    if (!d.moved && (live || flow) && Math.abs(dy) > Math.abs(dx)) { dragRef.current = null; goTo(baseRef.current); return; }
     d.moved = true;
+    if (iso) {
+      // The flip: the front record follows the finger, at most half a record.
+      // Live takes sideways swipes only (a vertical one is the page scrolling);
+      // the Lab takes either axis.
+      const along = live || Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+      let p = d.pos - Math.max(-1, Math.min(1, along / FLIP_FOLLOW)) * 0.5;
+      if (p < 0) p = -rubber(-p);
+      else if (p > n - 1) p = n - 1 + rubber(p - (n - 1));
+      posRef.current = targetRef.current = p;
+      d.samples.push({ t: performance.now(), x: e.clientX, y: e.clientY });
+      if (d.samples.length > 8) d.samples.shift();
+      return;
+    }
     // Swipe left, or pull down toward you, to dig forward. The finger moves a
     // RAW position; what is shown goes through the detent, slow over each
     // record and quick between them, measured from where the drag began so
@@ -525,7 +533,6 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
   };
   const onPointerUp = () => {
     askTilt();
-    animatePress(0);
     const d = dragRef.current;
     dragRef.current = null;
     if (!d) return;
@@ -534,6 +541,22 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
       if (i !== null && i === baseRef.current) onSelect?.(sorted[i], launchOrigin(i));
       else if (i !== null) goTo(i);
       else goTo(baseRef.current);
+      return;
+    }
+    if (iso) {
+      // One swipe, one record; a deliberately fast flick two or three. The
+      // speed is read over the last 80ms, so a slow start does not count.
+      const b = d.samples[d.samples.length - 1];
+      const a = d.samples.find(sm => b.t - sm.t <= 80) || d.samples[0];
+      const dt = Math.max(1, b.t - a.t);
+      const horiz = live || Math.abs(b.x - d.x) >= Math.abs(b.y - d.y);
+      const along = horiz ? b.x - d.x : b.y - d.y;
+      const speed = Math.abs(horiz ? (b.x - a.x) / dt : (b.y - a.y) / dt);
+      const from = Math.round(d.pos);
+      velRef.current = 0;
+      if (Math.abs(along) < FLIP_MIN && speed < 0.3) { goTo(from); return; }
+      const steps = speed > FLIP_3 ? 3 : speed > FLIP_2 ? 2 : 1;
+      goTo(from + (along < 0 ? steps : -steps));
       return;
     }
     // Velocity over the last ~80ms of the drag only: the start of a slow drag
@@ -571,7 +594,6 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
   // A cancelled pointer (the page took the gesture to scroll, a call came in)
   // is never a tap: it settles on the nearest record and opens nothing.
   const onPointerCancel = () => {
-    animatePress(0);
     const d = dragRef.current;
     dragRef.current = null;
     if (!d) return;
@@ -669,7 +691,11 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
           position: 'absolute', left: 0, right: 0, pointerEvents: 'none',
           ...(flow ? { top: `calc(50% + ${Math.round(S * 0.44)}px)`, height: Math.round(S * 0.4) }
                    : { bottom: 0, height: Math.round(S * (0.3 + ISO_FLOOR + 0.1)) }),
-          background: 'radial-gradient(ellipse 55% 70% at 50% 0%, rgba(var(--fg),0.06), rgba(var(--fg),0.02) 55%, transparent 80%)',
+          // The angled stack stands on glass: a pool of light, BRIGHTER than
+          // the page in light mode (--glass), never a darker tint.
+          background: flow
+            ? 'radial-gradient(ellipse 55% 70% at 50% 0%, rgba(var(--fg),0.06), rgba(var(--fg),0.02) 55%, transparent 80%)'
+            : 'radial-gradient(ellipse 58% 60% at 52% 10%, var(--glass), transparent 72%)',
         }}>
           {flow && <div style={{ position: 'absolute', left: '8%', right: '8%', top: 0, height: 1,
             background: 'linear-gradient(90deg, transparent, rgba(var(--fg),0.22), transparent)' }} />}
@@ -692,7 +718,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
           const near = Math.abs(i - base) <= 2;
           return (
             <div key={r.id || i} data-dig-i={i}
-              ref={el => { if (el) cards.current.set(i, { el, shade: el.querySelector('[data-shade]') }); else cards.current.delete(i); }}
+              ref={el => { if (el) cards.current.set(i, { el, shade: el.querySelector('[data-shade]'), cover: el.querySelector('[data-cover]'), gap: 0 }); else cards.current.delete(i); }}
               style={{
                 position: 'absolute', left: '50%', width: S, height: S, marginLeft: -S / 2,
                 ...(flow ? { top: '50%', marginTop: -S * 0.56 } : { bottom: iso ? S * (0.3 + (live ? ISO_FLOOR : 0)) : S * 0.06 }),
@@ -717,11 +743,21 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
                   fontFamily: 'ui-monospace, monospace', fontWeight: 800, fontSize: Math.max(10, S * 0.055), paddingTop: 2,
                 }}>{letter}</div>
               )}
-              <div style={{
+              <div data-cover="" style={{
                 position: 'absolute', inset: 0, zIndex: 1, borderRadius: 5, overflow: 'hidden', background: '#16161a',
                 // No outline on the record in view: being pulled out of the
                 // row and lit, while the rest dim, is what marks it.
-                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), 0 10px 30px -12px rgba(0,0,0,var(--sleeve-shadow, 0.8))',
+                // The angled stack carries no drop shadow at all in light
+                // mode (--iso-shadow 0): on the pale page it read as grey.
+                boxShadow: iso
+                  ? 'inset 0 1px 0 rgba(255,255,255,0.22), 0 10px 30px -12px rgba(0,0,0,var(--iso-shadow, 0.6))'
+                  : 'inset 0 1px 0 rgba(255,255,255,0.22), 0 10px 30px -12px rgba(0,0,0,var(--sleeve-shadow, 0.8))',
+                // The angled stack's reflection is the browser's own, drawn
+                // with the cover in one pass: a second masked copy of every
+                // cover in the 3D scene made records flicker on phones. Only
+                // the strip nearest the glass shows (--refl in index.css).
+                // The gap is set per frame in apply(), for the lifted record.
+                ...(iso ? { WebkitBoxReflect: 'below 0px linear-gradient(transparent 66%, var(--refl))' } : {}),
               }}>
                 {r.coverUrl
                   ? <img src={r.coverUrl} alt={r.title || ''} draggable={false} decoding="async"
@@ -730,20 +766,22 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
                   : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14, textAlign: 'center', color: 'rgba(255,255,255,0.55)', fontFamily: 'ui-monospace, monospace', fontSize: 12 }}>
                       {r.artist} · {r.title}
                     </div>}
-                <div data-shade style={{ position: 'absolute', inset: 0, background: '#000', opacity: 0, pointerEvents: 'none' }} />
+                {/* Records down the row recede into the page's own colour: a
+                    black haze on dark, a pale one on light, never grey. */}
+                <div data-shade style={{ position: 'absolute', inset: 0, background: iso ? 'rgb(var(--bg))' : '#000', opacity: 0, pointerEvents: 'none' }} />
               </div>
               {/* Both carousels stand on a gloss floor: each sleeve's
                   reflection hangs under it, flipped and fading out, and it
                   rides the sleeve's own transform so it turns with it. It is
                   meant to read as a polished surface, so it starts strong
                   (0.5 at the sleeve's foot) and falls away fast. */}
-              {(flow || iso) && r.coverUrl && (
+              {flow && r.coverUrl && (
                 <div aria-hidden="true" style={{
                   // In the angled stack the floor is short: the stage ends
                   // 0.3 of a sleeve under the records and the record details
                   // come up into the last 0.12 of it, so the reflection is
                   // kept to what that leaves and fades out inside it.
-                  position: 'absolute', left: 0, top: '100%', marginTop: 2, width: '100%', height: S * (flow ? REFLECT_FLOW : REFLECT_ISO),
+                  position: 'absolute', left: 0, top: '100%', marginTop: 2, width: '100%', height: S * REFLECT_FLOW,
                   overflow: 'hidden', borderRadius: 5, pointerEvents: 'none', opacity: 'var(--reflect, 0.3)',
                   WebkitMaskImage: REFLECT_MASK, maskImage: REFLECT_MASK,
                 }}>

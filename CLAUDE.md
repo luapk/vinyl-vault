@@ -373,19 +373,37 @@ pays for none of them until opened. Three so far:
   a camera rather than a scale-up, and the record in view sliding out as the
   camera arrives. `ISO_AHEAD` is 20 so there are twenty to deal; the window is
   still fixed whatever the collection size (`lab.spec.mjs` holds it at 24).
-- **Nothing stands in front of the first record.** The records in front of
-  the one in view step further aside at 45 degrees (`ISO_FRONT_ASIDE`) and
-  dim: the one you just left at 0.45, the one before that fading, nothing
-  further. So the stack opens on the front of the row, and the left fills only
-  once you move past a record.
+- **One stack, and it FLIPS.** Picked in a hands-on prototype over a scrub and
+  a jog wheel. One swipe moves one record whatever its length, the same left
+  or right; only a deliberately fast flick takes two (`FLIP_2`, 1.6px/ms) or
+  three (`FLIP_3`), never more, and a short slow twitch is nothing
+  (`FLIP_MIN`). While the finger is down the front record follows it, at most
+  half a record (`FLIP_FOLLOW`), so the swipe feels held. Scrubbing was fiddly
+  at 45 degrees, overshot easily, and going back was harder than going
+  forward. In the collection a flip is a SIDEWAYS swipe: a vertical one still
+  scrolls the page. A record flipped past slides, solid, off the left of the
+  screen (`ISO_EXIT`) and flipping back slides it in again: there is no pile
+  on the left and nothing is see-through (both were tried and read as
+  clutter). `stress/collection-carousel.spec.mjs` swipes it both ways.
+- **The camera holds still under a finger.** The phone-tilt turn ignores
+  readings while a pointer is down (a hand shifting as it swiped made the
+  whole stack wobble), and nothing scales or lifts on touch.
+- **The stack stands on glass.** Each cover carries the browser's own
+  reflection (`-webkit-box-reflect`), only the strip nearest the glass
+  (transparent to 66%, alpha from `--refl`), set per frame so a lifted record's
+  reflection drops away from it. NOT a second masked copy of the cover in the
+  3D scene: that is what made records flicker on phones. Light mode has no
+  grey anywhere: no sleeve shadow (`--iso-shadow` 0), the receding records
+  fade into the page colour rather than black, and the floor is a pool of
+  light brighter than the page (`--glass`). Firefox has no box-reflect and
+  simply shows no reflection.
 - **It settles on a spring timed in real seconds** (`SPRING_K`, `SPRING_DAMP`
   in `CrateDig.jsx`), slightly under-damped. It used to close 17% of the gap
   per frame, which settled twice as fast on a 120Hz phone as on a 60Hz one.
   A flick hands its own speed (read over the last 80ms of the drag) to the
-  spring, so there is no hitch at release. Dragging past either end
-  stretches with resistance (`rubber`, at most `RUBBER` records) and springs
-  back. The record under a finger lifts the moment it is touched
-  (`PRESS_LIFT`), before anything moves. Any
+  spring, so there is no hitch at release (the scrubbing carousels, not the
+  flipping stack). Dragging past either end stretches with resistance
+  (`rubber`, at most `RUBBER` records) and springs back. Any
   touch, key or wheel ends it at once; reduced motion never plays it. The
   disc waits for it to finish. The stage carries `data-intro` for the specs.
 - **Carousel C turns with the phone.** Left-right tilt (`gamma`) away from
@@ -445,22 +463,19 @@ why each one is load-bearing:
   the stage's empty floor (`marginBottom` of -0.12 of a sleeve, measured to
   clear the lowest a record reaches at full tilt), which is what puts the
   arrows back above the fold on a Pixel-size screen.
-- **The stack stands on the same gloss floor as the cover flow**, with a
-  shorter reflection (`REFLECT_ISO`, 0.2 of a sleeve). Reflection strength and
-  the sleeves' drop shadow are per theme (`--reflect`, `--sleeve-shadow` in
-  `index.css`): a reflection on the pale floor reads as a dark smudge at a
-  strength that looks right on black, so light runs at about half. The stage
+- **The stack stands on glass** (see "The stack stands on glass" above for
+  its reflection, which is NOT the cover flow's masked copy). The stage
   gains `ISO_FLOOR` (0.11 of a sleeve) of floor and the records are lifted
   by the same amount: they are anchored to the stage's bottom edge, so adding
   height alone moved them down with it and cut nothing less. The acid glow that ended in a
   visible box there is off in live mode. **Nothing washes over the bottom of
   the stage any more.** A fade to the page colour used to sit OVER the
   records: on dark it passed for shadow, on light it was a cream blur across
-  the foot of every sleeve. Reflections now fade to nothing inside their own
-  box (`REFLECT_MASK`), the box ends inside the stage, and the floor's gloss
-  comes from a faint sheen BEHIND the records (`data-dig-floor`). `collection-carousel.spec.mjs`
-  asserts no reflection overhangs the stage, pulled out or slotted back, and
-  that the arrows stay above the fold.
+  the foot of every sleeve. The reflection's visible strip ends inside the
+  stage, and the floor's gloss comes from a pool of light BEHIND the records
+  (`data-dig-floor`). `collection-carousel.spec.mjs` asserts every cover
+  reflects, that no reflection overhangs the stage, pulled out or slotted
+  back, and that the arrows stay above the fold.
 - **Covers keep `alt` = the title.** Specs across the suite find records by
   it (`img[alt="..."]`), and so does a screen reader.
 

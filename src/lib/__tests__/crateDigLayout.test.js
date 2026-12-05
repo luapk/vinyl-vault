@@ -173,12 +173,13 @@ describe('isoPose (carousel C)', () => {
     expect(p.opacity).toBe(1);
   });
 
-  it('bends the row into an arc that falls away from the apex both ways', () => {
+  it('bends the row ahead into an arc that falls away from the apex', () => {
+    // One stack: only the row AHEAD bends. Records behind have slid off left.
     for (const d of [1, 2, 5]) {
       const ahead = isoPose(d, S), behind = isoPose(-d, S);
       expect(ahead.x).toBeLessThan(0);
-      expect(behind.x).toBeLessThanOrEqual(ahead.x + 1e-6);  // the arc, plus the step aside in front
-      expect(ahead.ry).toBeCloseTo(-behind.ry);
+      expect(behind.x).toBeLessThanOrEqual(ahead.x + 1e-6);
+      expect(ahead.ry).toBeGreaterThan(0);
       expect(ahead.shade).toBeGreaterThan(0);
     }
     expect(Math.abs(isoPose(5, S).ry)).toBeGreaterThan(Math.abs(isoPose(1, S).ry));
@@ -236,12 +237,14 @@ describe('isoPose (carousel C)', () => {
     expect(isoPose(-3, S).opacity).toBe(0);
   });
 
-  it('dims the records in front, and shows at most two of them', () => {
-    expect(isoPose(-1, S).opacity).toBeCloseTo(0.45);
-    expect(isoPose(-2, S).opacity).toBeGreaterThan(0);
-    expect(isoPose(-2.5, S).opacity).toBe(0);
-    // continuous through the record in view
-    expect(Math.abs(isoPose(-0.002, S).opacity - 1)).toBeLessThan(0.01);
+  it('slides the records you have passed off the left, solid, and keeps one stack', () => {
+    // solid: nothing on the left is see-through
+    expect(isoPose(-0.5, S).opacity).toBe(1);
+    expect(isoPose(-1, S).opacity).toBe(1);
+    // a record passed is off the screen (well over a stage width to the left)
+    expect(isoPose(-1, S).x).toBeLessThan(-2.5 * S);
+    // and the motion is continuous through the record in view
+    for (const k of ['x', 'z', 'opacity']) expect(Math.abs(isoPose(-0.002, S)[k] - isoPose(0.002, S)[k])).toBeLessThan(1);
   });
 });
 

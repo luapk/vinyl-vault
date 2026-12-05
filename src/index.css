@@ -12,6 +12,9 @@
   --color-white: 255 255 255;
   --reflect: 0.3;      /* carousel floor reflections (CrateDig) */
   --sleeve-shadow: 0.8; /* and the drop shadow under each sleeve */
+  --iso-shadow: 0.6;    /* the angled stack's sleeve shadow (none in light) */
+  --refl: rgba(255,255,255,0.17); /* the angled stack's reflection: only the alpha counts */
+  --glass: rgba(255,255,255,0.035); /* the pool of light the stack stands on */
 }
 
 [data-theme="light"] {
@@ -23,6 +26,9 @@
   --color-white: 10 10 13;
   --reflect: 0.18;
   --sleeve-shadow: 0.3;
+  --iso-shadow: 0;
+  --refl: rgba(255,255,255,0.24);
+  --glass: rgba(255,255,255,0.55);
 }
 
 /* Remap Tailwind text-white/* opacity classes to dark equivalents in light mode.
