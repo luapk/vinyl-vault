@@ -1302,19 +1302,21 @@ no longer has is not asked about twice.
   readable is not enough, the active tab has to be the strongest of the row.
   Clamping rather than replacing keeps the hue, so a record with a strong
   cover still tints its own chrome.
-- **Saving a release you already own says so, and brings it to the top.**
-  Identity is the Discogs release id, so the save merges into the existing
-  record (crates kept). It used to merge IN PLACE and say only "Saved": the
-  record stayed wherever the first copy had been filed, so in "recently
-  added" it looked as if the save had failed. One user saved a record owned
-  since months earlier several times, then re-identified a different record
-  onto the same release to make it stick, which made a real duplicate. The
-  `ADD` reducer now moves the merged record to the front, the result screen
-  says "Already in your collection" (`data-saved-existing`), and re-identify
-  onto a release already filed says how many copies there now are (not
-  refused: owning two copies is real). Ids compare as strings: the database
-  stores them as strings, and a numeric id from a pick slipped past `===`
-  and inserted a second row. Guarded by `stress/resave.spec.mjs`.
+- **Saving a release you already own asks first.** Identity is the Discogs
+  release id, and the save used to merge into the existing record silently,
+  IN PLACE, saying only "Saved": the record stayed wherever the first copy
+  had been filed, so in "recently added" it looked as if the save had failed.
+  One user saved a record owned since months earlier several times, then
+  re-identified a different record onto the same release to make it stick,
+  which made a real duplicate. The result screen now answers Save with
+  "Already in your collection. Add it again?" (`data-already-owned`): No saves
+  nothing, Yes adds a SECOND record (`addRecord(..., { asCopy: true })`, which
+  skips the merge) and leaves the first and its crates untouched. Batch and
+  disambiguation saves still merge, and a merge now moves the record to the
+  front. Re-identify onto a release already filed says how many copies there
+  now are (not refused: owning two copies is real). Ids compare as strings:
+  the database stores them as strings, and a numeric id from a pick slipped
+  past `===`. Guarded by `stress/resave.spec.mjs`.
 - **Back to results**: picking the wrong pressing is easy, and the list Discogs
   returned has already been fetched, so going back to it costs no network and
   no rate-limit quota. `priorSearch` (`VinylVault.jsx`) holds the last list the

@@ -170,7 +170,9 @@ function reducer(state, action) {
       // separately; and an unidentified record (no discogsId) is ALWAYS treated
       // as new so it can never be merged away. Matching on artist+title was the
       // data-loss bug -- doubles, pressings and blank-field scans all collided.
-      const idx = rec.discogsId
+      // asCopy: the user was told they already own this release and chose to
+      // add it again, so it is a second record, not a merge.
+      const idx = rec.discogsId && !action.asCopy
         ? state.findIndex(r => r.discogsId && String(r.discogsId) === String(rec.discogsId))
         : -1;
       if (idx >= 0) {
@@ -485,14 +487,14 @@ export function useCollection(userId = null) {
     return () => clearTimeout(t);
   }, [collection]);
 
-  const addRecord = useCallback((release, crates = []) => {
+  const addRecord = useCallback((release, crates = [], { asCopy = false } = {}) => {
     const record = recordFromRelease(release, crates);
     // Duplicate = same Discogs release. Unidentified records (no discogsId) are
     // never duplicates, so they always insert as a fresh row.
-    const existing = record.discogsId
+    const existing = record.discogsId && !asCopy
       ? collectionRef.current.find(r => r.discogsId && String(r.discogsId) === String(record.discogsId))
       : null;
-    dispatch({ type: 'ADD', record });
+    dispatch({ type: 'ADD', record, asCopy });
     // Persist a brand-new record to localStorage immediately (the debounced
     // effect could miss it if the app closes/crashes within 800ms).
     if (!existing) {

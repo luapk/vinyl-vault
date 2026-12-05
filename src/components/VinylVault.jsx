@@ -668,7 +668,6 @@ export default function VinylVault() {
   const [visionData, setVisionData] = useState(null);
   const [pendingCrates, setPendingCrates] = useState([]);
   const [savedId, setSavedId] = useState(null);
-  const [savedExisting, setSavedExisting] = useState(false);
   const [saveAnim, setSaveAnim] = useState(null);
   const [batchQueue, setBatchQueue] = useState([]);
   const [batchProcessing, setBatchProcessing] = useState(false);
@@ -1217,7 +1216,7 @@ export default function VinylVault() {
     }
   };
 
-  const saveRecord = (selectedCover, conditions = {}, addedCovers = []) => {
+  const saveRecord = (selectedCover, conditions = {}, addedCovers = [], { asCopy = false } = {}) => {
     if (!release) return;
     const coverUrl = selectedCover || release.coverUrl || imageUrl || null;
     // Covers the user added on the result screen are part of the record, not
@@ -1229,11 +1228,7 @@ export default function VinylVault() {
     ];
     const toSave = { ...release, coverUrl, images: extraImages, mediaCondition: conditions.mediaCondition || '', sleeveCondition: conditions.sleeveCondition || '' };
     playSaveChime();
-    // Same Discogs release = same record, so this save updates the copy
-    // already filed rather than adding one. Say so: silently merging is what
-    // made a record look as if it had failed to save.
-    setSavedExisting(!!toSave.id && collection.some(r => r.discogsId && String(r.discogsId) === String(toSave.id)));
-    addRecord(toSave, pendingCrates).catch(err => setErrorMsg(t('err.syncFailed', { message: err.message })));
+    addRecord(toSave, pendingCrates, { asCopy }).catch(err => setErrorMsg(t('err.syncFailed', { message: err.message })));
     setSavedId(`${release.artist}|${release.title}`);
     setSaveAnim({ release: toSave });
     setTimeout(() => setSaveAnim(null), 2200);
@@ -1249,7 +1244,6 @@ export default function VinylVault() {
     setVisionData(null);
     setPendingCrates([]);
     setSavedId(null);
-    setSavedExisting(false);
     // The pressings offered for the last record are not offers about the next
     // one: a new scan must not be able to go "back" into someone else's list.
     setPriorSearch(null);
@@ -1577,7 +1571,7 @@ export default function VinylVault() {
               </>
             )}
             {phase === "result" && release && (
-              <ResultView release={release} imageUrl={imageUrl} accentRGB={accentRGB} userId={userId} pendingCrates={pendingCrates} setPendingCrates={setPendingCrates} allCrates={allCrates} onSave={saveRecord} saved={!!savedId} savedExisting={savedExisting} onBpmDetected={updateReleaseBpm} onHotToggle={toggleReleaseHot} onReset={reset} onNewScan={newScan} onManual={() => setPhase("manual")} onBackToResults={priorSearch?.list?.length > 1 ? backToResults : null} collection={collection} smartCrateNames={smartCrateNames} />
+              <ResultView release={release} imageUrl={imageUrl} accentRGB={accentRGB} userId={userId} pendingCrates={pendingCrates} setPendingCrates={setPendingCrates} allCrates={allCrates} onSave={saveRecord} saved={!!savedId} onBpmDetected={updateReleaseBpm} onHotToggle={toggleReleaseHot} onReset={reset} onNewScan={newScan} onManual={() => setPhase("manual")} onBackToResults={priorSearch?.list?.length > 1 ? backToResults : null} collection={collection} smartCrateNames={smartCrateNames} />
             )}
             {phase === "error" && <ErrorView message={errorMsg} onReset={reset} onManual={() => setPhase("manual")} onSignOut={signOut} />}
           </>
@@ -2319,7 +2313,7 @@ function AddCoverTile({ px = 48, userId, onAdd, label = t('cover.addOwn') }) {
   );
 }
 
-function ResultView({ release, imageUrl, accentRGB, userId, pendingCrates, setPendingCrates, allCrates, onSave, saved, savedExisting = false, onBpmDetected, onHotToggle, onReset, onNewScan, onManual, onBackToResults, collection = [], smartCrateNames = [] }) {
+function ResultView({ release, imageUrl, accentRGB, userId, pendingCrates, setPendingCrates, allCrates, onSave, saved, onBpmDetected, onHotToggle, onReset, onNewScan, onManual, onBackToResults, collection = [], smartCrateNames = [] }) {
   const audioRef = useRef(null);
   const [playingPreview, setPlayingPreview] = useState(null);
   const [crateInput, setCrateInput] = useState("");
@@ -2328,6 +2322,13 @@ function ResultView({ release, imageUrl, accentRGB, userId, pendingCrates, setPe
   const bpmTriedRef = useRef(new Set());
   const [pendingMedia, setPendingMedia] = useState('');
   const [pendingSleeve, setPendingSleeve] = useState('');
+  // Same Discogs release as a record already filed. Saving used to merge into
+  // that record silently and leave it where it was first filed, so it looked
+  // as if the save had failed. Now the save asks first: add it again (a second
+  // copy) or don't save.
+  const owned = release?.id ? collection.find(r => r.discogsId && String(r.discogsId) === String(release.id)) : null;
+  const [confirmCopy, setConfirmCopy] = useState(false);
+  useEffect(() => { setConfirmCopy(false); }, [release?.id]);
   // Covers the user added here, before the record exists. Passed to onSave so
   // they are stored with it rather than lost when the view unmounts.
   const [addedCovers, setAddedCovers] = useState([]);
@@ -2563,7 +2564,19 @@ function ResultView({ release, imageUrl, accentRGB, userId, pendingCrates, setPe
             </div>
           )}
 
-          <button onClick={() => saved ? onReset() : onSave(images[imgIdx] || imageUrl, { mediaCondition: pendingMedia, sleeveCondition: pendingSleeve }, addedCovers)}
+          {!saved && confirmCopy && (
+            <div data-already-owned role="alertdialog" aria-label={t('result.alreadyOwned')} className="rounded-xl px-4 py-3 space-y-3" style={{ border: '1px solid rgba(var(--fg),0.18)', background: 'rgba(var(--fg),0.04)' }}>
+              <p className="text-[14px] font-mono leading-snug" style={{ color: 'rgba(var(--fg),0.8)' }}>{t('result.alreadyOwned')}</p>
+              <div className="flex gap-2">
+                <button onClick={() => { setConfirmCopy(false); onSave(images[imgIdx] || imageUrl, { mediaCondition: pendingMedia, sleeveCondition: pendingSleeve }, addedCovers, { asCopy: true }); }}
+                  className="flex-1 py-2.5 rounded-xl text-[13px] tracking-[0.16em] uppercase font-mono vv-save-btn">{t('common.yes')}</button>
+                <button onClick={() => setConfirmCopy(false)}
+                  className="flex-1 py-2.5 rounded-xl text-[13px] tracking-[0.16em] uppercase font-mono" style={{ border: '1px solid rgba(var(--fg),0.18)', color: 'rgba(var(--fg),0.7)' }}>{t('common.no')}</button>
+              </div>
+            </div>
+          )}
+
+          {!(confirmCopy && !saved) && <button onClick={() => saved ? onReset() : owned ? setConfirmCopy(true) : onSave(images[imgIdx] || imageUrl, { mediaCondition: pendingMedia, sleeveCondition: pendingSleeve }, addedCovers)}
             className={`w-full py-3 rounded-xl text-[15px] tracking-[0.2em] uppercase font-mono transition-all${saved ? '' : ' vv-save-btn'}`}
             style={saved
               ? { background: "rgba(100,210,120,0.18)", border: "1px solid rgba(100,210,120,0.50)", color: "rgb(140,230,160)", boxShadow: "0 0 24px -8px rgba(100,210,120,0.4)" }
@@ -2571,12 +2584,7 @@ function ResultView({ release, imageUrl, accentRGB, userId, pendingCrates, setPe
             {saved
               ? <span className="flex items-center justify-center gap-2"><Check size={14} weight="bold" />{t('result.saved')}</span>
               : t('result.save')}
-          </button>
-          {saved && savedExisting && (
-            <p data-saved-existing className="text-[13px] font-mono leading-snug text-center" style={{ color: 'rgba(var(--fg),0.55)' }}>
-              {t('result.alreadyOwned')}
-            </p>
-          )}
+          </button>}
         </div>
       </GlassSection>
 
