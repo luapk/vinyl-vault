@@ -668,6 +668,7 @@ export default function VinylVault() {
   const [visionData, setVisionData] = useState(null);
   const [pendingCrates, setPendingCrates] = useState([]);
   const [savedId, setSavedId] = useState(null);
+  const [savedExisting, setSavedExisting] = useState(false);
   const [saveAnim, setSaveAnim] = useState(null);
   const [batchQueue, setBatchQueue] = useState([]);
   const [batchProcessing, setBatchProcessing] = useState(false);
@@ -1228,6 +1229,10 @@ export default function VinylVault() {
     ];
     const toSave = { ...release, coverUrl, images: extraImages, mediaCondition: conditions.mediaCondition || '', sleeveCondition: conditions.sleeveCondition || '' };
     playSaveChime();
+    // Same Discogs release = same record, so this save updates the copy
+    // already filed rather than adding one. Say so: silently merging is what
+    // made a record look as if it had failed to save.
+    setSavedExisting(!!toSave.id && collection.some(r => r.discogsId && String(r.discogsId) === String(toSave.id)));
     addRecord(toSave, pendingCrates).catch(err => setErrorMsg(t('err.syncFailed', { message: err.message })));
     setSavedId(`${release.artist}|${release.title}`);
     setSaveAnim({ release: toSave });
@@ -1244,6 +1249,7 @@ export default function VinylVault() {
     setVisionData(null);
     setPendingCrates([]);
     setSavedId(null);
+    setSavedExisting(false);
     // The pressings offered for the last record are not offers about the next
     // one: a new scan must not be able to go "back" into someone else's list.
     setPriorSearch(null);
@@ -1571,7 +1577,7 @@ export default function VinylVault() {
               </>
             )}
             {phase === "result" && release && (
-              <ResultView release={release} imageUrl={imageUrl} accentRGB={accentRGB} userId={userId} pendingCrates={pendingCrates} setPendingCrates={setPendingCrates} allCrates={allCrates} onSave={saveRecord} saved={!!savedId} onBpmDetected={updateReleaseBpm} onHotToggle={toggleReleaseHot} onReset={reset} onNewScan={newScan} onManual={() => setPhase("manual")} onBackToResults={priorSearch?.list?.length > 1 ? backToResults : null} collection={collection} smartCrateNames={smartCrateNames} />
+              <ResultView release={release} imageUrl={imageUrl} accentRGB={accentRGB} userId={userId} pendingCrates={pendingCrates} setPendingCrates={setPendingCrates} allCrates={allCrates} onSave={saveRecord} saved={!!savedId} savedExisting={savedExisting} onBpmDetected={updateReleaseBpm} onHotToggle={toggleReleaseHot} onReset={reset} onNewScan={newScan} onManual={() => setPhase("manual")} onBackToResults={priorSearch?.list?.length > 1 ? backToResults : null} collection={collection} smartCrateNames={smartCrateNames} />
             )}
             {phase === "error" && <ErrorView message={errorMsg} onReset={reset} onManual={() => setPhase("manual")} onSignOut={signOut} />}
           </>
@@ -2313,7 +2319,7 @@ function AddCoverTile({ px = 48, userId, onAdd, label = t('cover.addOwn') }) {
   );
 }
 
-function ResultView({ release, imageUrl, accentRGB, userId, pendingCrates, setPendingCrates, allCrates, onSave, saved, onBpmDetected, onHotToggle, onReset, onNewScan, onManual, onBackToResults, collection = [], smartCrateNames = [] }) {
+function ResultView({ release, imageUrl, accentRGB, userId, pendingCrates, setPendingCrates, allCrates, onSave, saved, savedExisting = false, onBpmDetected, onHotToggle, onReset, onNewScan, onManual, onBackToResults, collection = [], smartCrateNames = [] }) {
   const audioRef = useRef(null);
   const [playingPreview, setPlayingPreview] = useState(null);
   const [crateInput, setCrateInput] = useState("");
@@ -2566,6 +2572,11 @@ function ResultView({ release, imageUrl, accentRGB, userId, pendingCrates, setPe
               ? <span className="flex items-center justify-center gap-2"><Check size={14} weight="bold" />{t('result.saved')}</span>
               : t('result.save')}
           </button>
+          {saved && savedExisting && (
+            <p data-saved-existing className="text-[13px] font-mono leading-snug text-center" style={{ color: 'rgba(var(--fg),0.55)' }}>
+              {t('result.alreadyOwned')}
+            </p>
+          )}
         </div>
       </GlassSection>
 
@@ -3042,7 +3053,7 @@ function CollectionView({ collection, syncedIds, accentRGB, accessToken, userId,
         </>
       )}
 
-      {detailRecord && <RecordDetailModal record={detailRecord} onClose={() => setDetailRecordId(null)} onRemove={() => { onRemove(detailRecord.id); setDetailRecordId(null); }} onUpdate={onUpdate} accentRGB={accentRGB} accessToken={accessToken} userId={userId} crateColors={crateColors} allCrates={allCrates} smartCrateNames={smartCrateNames} crateCounts={crateCounts} />}
+      {detailRecord && <RecordDetailModal record={detailRecord} collection={collection} onClose={() => setDetailRecordId(null)} onRemove={() => { onRemove(detailRecord.id); setDetailRecordId(null); }} onUpdate={onUpdate} accentRGB={accentRGB} accessToken={accessToken} userId={userId} crateColors={crateColors} allCrates={allCrates} smartCrateNames={smartCrateNames} crateCounts={crateCounts} />}
       {showBatchLabelModal && (
         <BatchLabelModal
           records={filtered.filter(r => selectedForLabels.has(r.id))}
@@ -3455,7 +3466,7 @@ function RecordCard({ record, onSelect, onRemove, accentRGB, selectMode = false,
 
 // ----- RecordDetailModal -----------------------------------------------------
 
-function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, accessToken, userId, crateColors = {}, allCrates = [], smartCrateNames = [], crateCounts = {} }) {
+function RecordDetailModal({ record, collection = [], onClose, onRemove, onUpdate, accentRGB, accessToken, userId, crateColors = {}, allCrates = [], smartCrateNames = [], crateCounts = {} }) {
   const isLight = document.documentElement.getAttribute('data-theme') === 'light';
   const audioRef = useRef(null);
   const [playingPreview, setPlayingPreview] = useState(null);
@@ -3712,8 +3723,11 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
         const filedYear = r.year ?? record.year;
         const filedCountry = r.country ?? record.country;
         const filedMeta = [filedYear, filedCountry].filter(Boolean).join(', ');
+        const newId = String(r.id || candidate.id);
+        const otherCopies = collection.filter(x => x.id !== record.id && x.discogsId && String(x.discogsId) === newId).length;
         setReplaced({
           prev,
+          copies: otherCopies + 1,
           name: [r.artist || record.artist, r.title || record.title].filter(Boolean).join(' - ')
             + (filedMeta ? ` (${filedMeta})` : ''),
         });
@@ -3945,6 +3959,12 @@ function RecordDetailModal({ record, onClose, onRemove, onUpdate, accentRGB, acc
               <Check size={16} weight="bold" className="shrink-0" style={{ marginTop: 1 }} />
               <div className="min-w-0 text-[13px] font-mono leading-snug">
                 <span style={{ fontWeight: 700 }}>{t('rec.replaced')}</span> {t('rec.nowFiled', { name: replaced.name })}
+                {replaced.copies > 1 && (
+                  // Owning two copies is real, so this is said, not refused.
+                  // But re-identifying a record onto a release already in the
+                  // collection is also how a duplicate gets made by accident.
+                  <span data-reid-copies className="block mt-1">{t('rec.copiesOwned', { count: replaced.copies })}</span>
+                )}
               </div>
             </div>
             {/* Two different intents: Undo puts back what you had, Pick another

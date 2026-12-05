@@ -171,17 +171,21 @@ function reducer(state, action) {
       // as new so it can never be merged away. Matching on artist+title was the
       // data-loss bug -- doubles, pressings and blank-field scans all collided.
       const idx = rec.discogsId
-        ? state.findIndex(r => r.discogsId && r.discogsId === rec.discogsId)
+        ? state.findIndex(r => r.discogsId && String(r.discogsId) === String(rec.discogsId))
         : -1;
       if (idx >= 0) {
-        const next = [...state];
         const old = state[idx];
         // Merge: keep existing user-assigned crates when re-saving the same record
         const crates = [...new Set([...(old.crates || []), ...(rec.crates || [])])];
         // Spread old first so fields the normaliser doesn't know about
         // (priceData, priceCheckedAt) survive a re-scan.
-        next[idx] = { ...old, ...rec, id: old.id, savedAt: Date.now(), crates };
-        return next;
+        const merged = { ...old, ...rec, id: old.id, savedAt: Date.now(), crates };
+        // To the FRONT, not back into its old slot. "Recently added" is the
+        // array order, so a merge left in place stayed wherever the first
+        // copy was filed: a user saving a record they already owned from
+        // months ago saw it vanish, tried again, and ended up re-identifying
+        // another record onto the same release to get it to stick.
+        return [merged, ...state.slice(0, idx), ...state.slice(idx + 1)];
       }
       return [rec, ...state];
     }
@@ -486,7 +490,7 @@ export function useCollection(userId = null) {
     // Duplicate = same Discogs release. Unidentified records (no discogsId) are
     // never duplicates, so they always insert as a fresh row.
     const existing = record.discogsId
-      ? collectionRef.current.find(r => r.discogsId && r.discogsId === record.discogsId)
+      ? collectionRef.current.find(r => r.discogsId && String(r.discogsId) === String(record.discogsId))
       : null;
     dispatch({ type: 'ADD', record });
     // Persist a brand-new record to localStorage immediately (the debounced
