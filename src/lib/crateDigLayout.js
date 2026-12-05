@@ -108,24 +108,49 @@ export const DRAG_PER_RECORD = 0.9;
 // orbit round the selection, then zoom in. The orbit leads and the zoom lags,
 // which is what makes it read as a camera move rather than a scale-up. The
 // pulled record slides out over the last stretch, as the camera arrives.
-export const CAM_REST = { ry: -32, rx: -18, scale: 1, tx: -0.3, ty: -0.02 };
-export const CAM_START = { ry: -82, rx: -34, scale: 0.58, tx: -0.22, ty: 0.1 };
-export const INTRO_MS = 1600;
+//
+// It opens SIDE ON, close and low, with the row running away from you like a
+// crate seen end on, and the records nearest the camera are dealt into it one
+// after another (dealIn) before the camera moves. Then it orbits round to rest
+// at 45 degrees. It used to open wide and swung round and rest at 32, more
+// face-on; 45 reads as a row of records rather than a wall of covers.
+export const CAM_REST = { ry: -45, rx: -15, scale: 0.94, tx: -0.24, ty: 0 };
+export const CAM_START = { ry: -86, rx: -8, scale: 0.92, tx: -0.12, ty: 0.02 };
+
+// The deal: the DEAL_COUNT records nearest the camera drop into their slots,
+// nearest first, DEAL_STEP apart, each taking DEAL_DUR with a small overshoot.
+export const DEAL_COUNT = 20;
+export const DEAL_STEP = 35;       // ms between one record and the next
+export const DEAL_DUR = 300;       // ms each record takes to land
+export const DEAL_MS = DEAL_STEP * (DEAL_COUNT - 1) + DEAL_DUR;
+export const INTRO_MS = DEAL_MS + 1700;
+const DEAL_SPLIT = DEAL_MS / INTRO_MS;   // the share of the intro the deal takes
+
+// Where a record is in the deal, ms into the intro. order 0 lands first.
+// lift is in sleeves above its slot; a record not yet dealt is invisible.
+const backOut = (k) => { const c = 1.6; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+export function dealIn(order, ms) {
+  if (order < 0 || order >= DEAL_COUNT) return { lift: 0, opacity: order < 0 ? 1 : (ms >= DEAL_MS ? 1 : 0) };
+  const k = Math.max(0, Math.min(1, (ms - order * DEAL_STEP) / DEAL_DUR));
+  return { lift: (1 - backOut(k)) * 1.1, opacity: Math.min(1, k * 4) };
+}
 
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const span = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
 const mix = (a, b, k) => a + (b - a) * k;
 
 export function introCamera(t) {
-  const orbit = easeInOut(span(t, 0, 0.78));
-  const zoom = easeInOut(span(t, 0.3, 1));
+  // Held side on while the records deal in, then the orbit, the zoom a beat
+  // behind it, and the pull as the camera arrives.
+  const orbit = easeInOut(span(t, DEAL_SPLIT, DEAL_SPLIT + (1 - DEAL_SPLIT) * 0.8));
+  const zoom = easeInOut(span(t, DEAL_SPLIT + (1 - DEAL_SPLIT) * 0.2, 1));
   return {
     ry: mix(CAM_START.ry, CAM_REST.ry, orbit),
     rx: mix(CAM_START.rx, CAM_REST.rx, orbit),
     scale: mix(CAM_START.scale, CAM_REST.scale, zoom),
     tx: mix(CAM_START.tx, CAM_REST.tx, zoom),
     ty: mix(CAM_START.ty, CAM_REST.ty, zoom),
-    pull: easeInOut(span(t, 0.62, 1)),
+    pull: easeInOut(span(t, DEAL_SPLIT + (1 - DEAL_SPLIT) * 0.75, 1)),
   };
 }
 
@@ -161,7 +186,8 @@ export const ISO_SLIDE = 0.62;    // how far the record in view slides out of th
 export const ISO_LIFT = 0.05;     // and how far it rises as it does
 export const ISO_OPEN = 0.07;     // the gap its neighbours open for it
 export const ISO_STEP_ASIDE = 0.5; // how far the records in front of it move aside
-export const ISO_AHEAD = 11;      // records rendered behind the one in view
+export const ISO_FRONT_ASIDE = 0.55; // and further still at 45 degrees, where the one in front would cover it
+export const ISO_AHEAD = 20;      // records rendered behind the one in view (the deal fills DEAL_COUNT)
 export const ISO_BEHIND = 3;      // records rendered in front of it
 
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -180,13 +206,16 @@ export function isoPose(d, S, pullGain = 1) {
   // The records IN FRONT of it also step aside, the other way: with the scene
   // turned face-on, the one just in front otherwise covers the left of the
   // cover the carousel is showing. Zero at the record itself, so continuous.
-  const aside = d < 0 ? -ISO_STEP_ASIDE * Math.max(0, 1 - a / 4) * (1 - pull) : 0;
+  const aside = d < 0 ? -(ISO_STEP_ASIDE * Math.max(0, 1 - a / 4) + ISO_FRONT_ASIDE * Math.min(1, a)) * (1 - pull) : 0;
   const phi = d * ISO_ARC;
   const ax = -ISO_R * (1 - Math.cos(phi));
   const az = -ISO_R * Math.sin(phi);
   let opacity = 1;
   if (d > ISO_AHEAD - 1) opacity = Math.max(0, ISO_AHEAD - d);
-  if (d < -(ISO_BEHIND - 1)) opacity = Math.max(0, ISO_BEHIND + d);
+  // The records in front step aside dimmed: the one you just left at 0.45,
+  // the one before that fading out, nothing further. At the first record
+  // there is nothing in front at all, and the left fills only as you move.
+  if (d < 0) opacity = a < 1 ? 1 - 0.55 * a : Math.max(0, 0.45 * Math.min(1, (2.5 - a) / 0.5));
   return {
     x: (ax + aside + pull * ISO_SLIDE) * S,   // the slide is toward the camera side, clear of the records in front
     y: -pull * ISO_LIFT * S,

@@ -73,7 +73,9 @@ test('carousel C keeps the window small, digs with the keys, and opens the pulle
   await page.getByRole('button', { name: 'Carousel C' }).click();
   const stage = page.getByLabel(/Angled stack: swipe/);
   await expect(stage).toBeVisible();
-  expect(await page.locator('[data-dig-i]').count()).toBeLessThanOrEqual(15);
+  // Twenty behind the record in view (the intro deals them in) and a few in
+  // front: still a fixed window, whatever the collection size.
+  expect(await page.locator('[data-dig-i]').count()).toBeLessThanOrEqual(24);
 
   await stage.focus();
   await page.keyboard.press('ArrowRight');

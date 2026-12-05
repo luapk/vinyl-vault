@@ -16,7 +16,7 @@
 // you look at it. All the geometry is in src/lib/crateDigLayout.js.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  cardPose, isoPose, flowPose, digSort, dividers, tabOffset, flickTarget, detent, introCamera, tiltOffset, FLOW_SIDE, FLOW_PERSPECTIVE,
+  cardPose, isoPose, flowPose, digSort, dividers, tabOffset, flickTarget, detent, introCamera, dealIn, tiltOffset, FLOW_SIDE, FLOW_PERSPECTIVE,
   AHEAD, BEHIND, ISO_AHEAD, ISO_BEHIND, DRAG_PER_RECORD, CAM_REST, CAM_START, INTRO_MS,
 } from '../lib/crateDigLayout.js';
 import { VINYL_COLORS } from '../lib/vinylColors.js';
@@ -46,6 +46,17 @@ const NOTCH = 50;             // one wheel event this big is a mouse notch: one 
 const TRACKPAD_STEP = 200;    // a trackpad's small deltas add up to this for one record
 const FLOW_DRAG = 0.42;       // cover flow: finger travel for one record, as a fraction of the sleeve
 const WHEEL_GAP_MS = 160;     // and at most one record per this long, so a trackpad's coast cannot run away
+// The settle is a spring timed in real seconds, not a fraction of the gap per
+// frame: that closed twice as fast on a 120Hz phone as on a 60Hz one, so the
+// same flick felt different on every screen. Slightly under-damped, so a
+// record arrives with the faintest give instead of stopping on a ruler.
+const SPRING_K = 210;         // stiffness, per second squared
+const SPRING_DAMP = 0.86;     // fraction of critical damping
+// Dragging past either end stretches instead of hitting a wall, and springs
+// back on release: the end of the collection should feel like an end.
+const RUBBER = 0.45;          // the most the stack gives past an end, in records
+const rubber = (over) => RUBBER * (1 - 1 / (1 + over / RUBBER));
+const PRESS_LIFT = 0.03;      // the record under a finger rises this much (of S) the moment it is touched
 
 // The live collection plays the intro once per visit, not on every return to
 // the tab; the Lab plays it every time it is opened.
@@ -132,6 +143,9 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
   const reportedRef = useRef(start0);         // the last index handed to the parent
   const dragRef = useRef(null);
   const rafRef = useRef(0);
+  const velRef = useRef(0);                 // records per second, for the spring
+  const lastTickRef = useRef(0);
+  const pressRef = useRef({ v: 0, i: null, raf: 0 }); // the touched record's lift, 0..1
   const cards = useRef(new Map());          // index -> { el, shade }
   const [base, setBase] = useState(start0); // the record in view, which also picks the mounted window
   const baseRef = useRef(start0);
@@ -143,7 +157,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
   const sceneRef = useRef(null);
   const introWanted = iso && !reducedMotion() && !(live && introPlayedThisVisit);
   const [introOn, setIntroOn] = useState(introWanted);
-  const introRef = useRef({ on: introWanted, pull: introWanted ? 0 : 1, raf: 0 });
+  const introRef = useRef({ on: introWanted, pull: introWanted ? 0 : 1, raf: 0, ms: 0 });
   // Tilt the phone to turn the camera (carousel C). It listens at once
   // everywhere, with nothing on screen to explain it: people find it. iOS
   // sends nothing until the page asks for the motion sensors during a tap, so
@@ -194,10 +208,21 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
       }
       if (iso) {
         // A real 3D scene: depth sorting is the browser's, so no z-index.
-        const p = isoPose(i - pos, s, introRef.current.pull);
-        c.el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, ${p.z.toFixed(1)}px) rotateY(${p.ry.toFixed(2)}deg) rotateX(${p.rx.toFixed(2)}deg)`;
-        c.el.style.opacity = p.opacity;
-        c.el.style.visibility = p.opacity <= 0.01 ? 'hidden' : 'visible';
+        const it = introRef.current;
+        const p = isoPose(i - pos, s, it.pull);
+        let y = p.y, opacity = p.opacity, scale = 1;
+        // The intro deals the records nearest the camera into the row before
+        // it moves, the ones in front of the record in view first.
+        if (it.on) {
+          const deal = dealIn(Math.max(0, Math.round(i - pos) + ISO_BEHIND - 1), it.ms);
+          y -= deal.lift * s;
+          opacity *= deal.opacity;
+        }
+        const pr = pressRef.current;
+        if (pr.v && pr.i === i) { y -= pr.v * PRESS_LIFT * s; scale = 1 + pr.v * 0.015; }
+        c.el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${y.toFixed(1)}px, ${p.z.toFixed(1)}px) rotateY(${p.ry.toFixed(2)}deg) rotateX(${p.rx.toFixed(2)}deg)${scale !== 1 ? ` scale(${scale.toFixed(4)})` : ''}`;
+        c.el.style.opacity = opacity;
+        c.el.style.visibility = opacity <= 0.01 ? 'hidden' : 'visible';
         if (c.shade) c.shade.style.opacity = p.shade;
         continue;
       }
@@ -216,12 +241,21 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
     onIndexChange?.(i);
   }, [onIndexChange]);
 
-  const tick = useCallback(() => {
+  const tick = useCallback((now) => {
     const still = reducedMotion();
+    const tNow = typeof now === 'number' ? now : performance.now();
+    const dt = Math.min(0.032, Math.max(0, (tNow - (lastTickRef.current || tNow)) / 1000));
+    lastTickRef.current = tNow;
     if (!dragRef.current) {
       const diff = targetRef.current - posRef.current;
-      if (Math.abs(diff) < 0.002 || still) posRef.current = targetRef.current;
-      else posRef.current += diff * 0.17;
+      if (still || (Math.abs(diff) < 0.002 && Math.abs(velRef.current) < 0.02)) {
+        posRef.current = targetRef.current; velRef.current = 0;
+      } else {
+        // A damped spring toward the target, integrated in real time.
+        const c = 2 * Math.sqrt(SPRING_K) * SPRING_DAMP;
+        velRef.current += (SPRING_K * diff - c * velRef.current) * dt;
+        posRef.current += velRef.current * dt;
+      }
     }
     const nearest = Math.max(0, Math.min(n - 1, Math.round(posRef.current)));
     if (nearest !== baseRef.current) {
@@ -242,6 +276,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
       rafRef.current = requestAnimationFrame(tick);
     } else {
       rafRef.current = 0;
+      lastTickRef.current = 0;
       setSettled(true);
     }
   }, [apply, n, report]);
@@ -307,6 +342,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
       if (!it.on) return;
       if (!start) start = now;
       const tk = Math.min(1, (now - start) / INTRO_MS);
+      it.ms = now - start;
       const cam = introCamera(tk);
       cam.ry += tiltRef.current.cur;
       it.pull = cam.pull;
@@ -424,6 +460,25 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
     }
   }, [base, sorted, n]);
 
+  // The record under a finger lifts the moment it is touched, before anything
+  // moves: the stack answers the touch rather than waiting for a drag.
+  const animatePress = useCallback((to, i) => {
+    const pr = pressRef.current;
+    if (i != null) pr.i = i;
+    cancelAnimationFrame(pr.raf);
+    if (reducedMotion() || !iso) { pr.v = 0; return; }
+    const from = pr.v; let start = 0;
+    const frame = (now) => {
+      if (!start) start = now;
+      const k = Math.min(1, (now - start) / (to > from ? 110 : 220));
+      pr.v = from + (to - from) * (1 - Math.pow(1 - k, 3));
+      apply();
+      pr.raf = k < 1 ? requestAnimationFrame(frame) : 0;
+    };
+    pr.raf = requestAnimationFrame(frame);
+  }, [apply, iso]);
+  useEffect(() => () => cancelAnimationFrame(pressRef.current.raf), []);
+
   // ---- input ---------------------------------------------------------------
   const onPointerDown = (e) => {
     if (e.button !== undefined && e.button !== 0) return;
@@ -438,6 +493,8 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
       hit: hit ? Number(hit.getAttribute('data-dig-i')) : null,
       samples: [{ t: performance.now(), p: posRef.current }],
     };
+    velRef.current = 0;
+    if (hit) animatePress(1, Number(hit.getAttribute('data-dig-i')));
     kick();
   };
   const onPointerMove = (e) => {
@@ -447,7 +504,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
     if (!d.moved && Math.hypot(dx, dy) < 6) return;
     // Live: a mostly vertical start is the page scrolling, not a dig. The
     // browser takes it (touch-action pan-y) and cancels this pointer.
-    if (!d.moved && (live || flow) && Math.abs(dy) > Math.abs(dx)) { dragRef.current = null; goTo(baseRef.current); return; }
+    if (!d.moved && (live || flow) && Math.abs(dy) > Math.abs(dx)) { dragRef.current = null; animatePress(0); goTo(baseRef.current); return; }
     d.moved = true;
     // Swipe left, or pull down toward you, to dig forward. The finger moves a
     // RAW position; what is shown goes through the detent, slow over each
@@ -455,8 +512,11 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
     // picking up a record that is still moving never makes it jump.
     // Cover flow packs its records tight, so a record is less travel there.
     const raw = d.pos + (live || flow ? -dx : dy - dx) / (sRef.current * (flow ? FLOW_DRAG : DRAG_PER_RECORD));
-    const p = d.pos + detent(raw) - detent(d.pos);
-    posRef.current = Math.max(-0.35, Math.min(n - 0.65, p));
+    let p = d.pos + detent(raw) - detent(d.pos);
+    // Past either end the stack stretches, with growing resistance.
+    if (p < 0) p = -rubber(-p);
+    else if (p > n - 1) p = n - 1 + rubber(p - (n - 1));
+    posRef.current = p;
     targetRef.current = posRef.current;
     // Velocity is read off the raw position: the detent's own speed-up
     // between records is not the finger flicking.
@@ -465,6 +525,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
   };
   const onPointerUp = () => {
     askTilt();
+    animatePress(0);
     const d = dragRef.current;
     dragRef.current = null;
     if (!d) return;
@@ -475,9 +536,16 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
       else goTo(baseRef.current);
       return;
     }
-    const a = d.samples[0], b = d.samples[d.samples.length - 1];
+    // Velocity over the last ~80ms of the drag only: the start of a slow drag
+    // that ends in a flick should not water the flick down.
+    const b = d.samples[d.samples.length - 1];
+    const a = d.samples.find(sm => b.t - sm.t <= 80) || d.samples[0];
     const v = (b.p - a.p) / Math.max(1, b.t - a.t);
-    goTo(flickTarget(posRef.current, v, n));
+    // The spring carries on at the finger's own speed (in displayed records),
+    // so a flick hands over to the settle without a hitch.
+    const inRange = posRef.current >= 0 && posRef.current <= n - 1;
+    velRef.current = inRange ? Math.max(-12, Math.min(12, v * 1000)) : 0;
+    goTo(flickTarget(Math.max(0, Math.min(n - 1, posRef.current)), v, n));
   };
 
   // Everything that puts record i's cover where it is on screen, for the
@@ -503,10 +571,11 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
   // A cancelled pointer (the page took the gesture to scroll, a call came in)
   // is never a tap: it settles on the nearest record and opens nothing.
   const onPointerCancel = () => {
+    animatePress(0);
     const d = dragRef.current;
     dragRef.current = null;
     if (!d) return;
-    goTo(flickTarget(posRef.current, 0, n));
+    goTo(flickTarget(Math.max(0, Math.min(n - 1, posRef.current)), 0, n));
   };
 
   useEffect(() => {

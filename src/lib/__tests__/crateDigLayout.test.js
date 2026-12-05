@@ -120,6 +120,30 @@ describe('introCamera', () => {
     expect(orbitDone).toBeGreaterThan(zoomDone);
     expect(introCamera(0.6).pull).toBe(0);
   });
+
+  it('holds the camera side on while the records deal in', () => {
+    const t = (DEAL_MS * 0.9) / INTRO_MS;
+    expect(introCamera(t).ry).toBe(CAM_START.ry);
+    expect(introCamera(t).pull).toBe(0);
+  });
+});
+
+import { dealIn, DEAL_COUNT, DEAL_STEP, DEAL_DUR, DEAL_MS, INTRO_MS } from '../crateDigLayout.js';
+describe('dealIn', () => {
+  it('deals the nearest first, each landing exactly in its slot', () => {
+    expect(dealIn(0, 0)).toEqual({ lift: 1.1, opacity: 0 });
+    expect(dealIn(0, DEAL_DUR).lift).toBeCloseTo(0);
+    expect(dealIn(5, 5 * DEAL_STEP).opacity).toBe(0);
+    expect(dealIn(5, 5 * DEAL_STEP + DEAL_DUR)).toEqual({ lift: expect.closeTo(0), opacity: 1 });
+  });
+  it('overshoots a touch before it settles', () => {
+    const dips = [0.7, 0.8, 0.9].map(k => dealIn(0, k * DEAL_DUR).lift);
+    expect(Math.min(...dips)).toBeLessThan(0);
+  });
+  it('everything is in by the end of the deal, and nothing past the count waits', () => {
+    for (let o = 0; o < DEAL_COUNT; o++) expect(dealIn(o, DEAL_MS).opacity).toBe(1);
+    expect(dealIn(DEAL_COUNT + 3, DEAL_MS).opacity).toBe(1);
+  });
 });
 
 import { isoPose, ISO_SLIDE, ISO_AHEAD, ISO_GAP, ISO_STEP_ASIDE, tiltOffset, TILT_RANGE } from '../crateDigLayout.js';
@@ -158,8 +182,11 @@ describe('isoPose (carousel C)', () => {
       expect(ahead.shade).toBeGreaterThan(0);
     }
     expect(Math.abs(isoPose(5, S).ry)).toBeGreaterThan(Math.abs(isoPose(1, S).ry));
-    // and stays subtle: the far end of the window is bent, not folded back
-    expect(Math.abs(isoPose(ISO_AHEAD, S).ry)).toBeLessThan(35);
+    // and stays subtle where it can be read: a dozen records along it is bent,
+    // not folded back. The window now runs to twenty (the deal fills them), and
+    // the very back of it may turn further, dimmed and fading out.
+    expect(Math.abs(isoPose(12, S).ry)).toBeLessThan(35);
+    expect(Math.abs(isoPose(ISO_AHEAD, S).ry)).toBeLessThan(60);
   });
 
   it('moves the records in front of it aside, the other way, so they do not cover it', () => {
@@ -207,6 +234,14 @@ describe('isoPose (carousel C)', () => {
   it('fades the ends of the row in rather than popping them', () => {
     expect(isoPose(ISO_AHEAD, S).opacity).toBe(0);
     expect(isoPose(-3, S).opacity).toBe(0);
+  });
+
+  it('dims the records in front, and shows at most two of them', () => {
+    expect(isoPose(-1, S).opacity).toBeCloseTo(0.45);
+    expect(isoPose(-2, S).opacity).toBeGreaterThan(0);
+    expect(isoPose(-2.5, S).opacity).toBe(0);
+    // continuous through the record in view
+    expect(Math.abs(isoPose(-0.002, S).opacity - 1)).toBeLessThan(0.01);
   });
 });
 
