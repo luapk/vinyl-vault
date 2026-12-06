@@ -91,3 +91,25 @@ test('a long press opens the menu and does not open the crate', async ({ page, c
   await page.mouse.click(5, 5);
   await expect(page.locator('[data-crate-menu]')).toHaveCount(0);
 });
+
+test('on desktop: four columns at most, and a wheel notch turns the crates smoothly, not in a step', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await stubApi(context);
+  await openCrates(page);
+  const lefts = await page.evaluate(() => new Set([...document.querySelectorAll('[data-crate-tower] [data-crate]')].map(el => Math.round(el.getBoundingClientRect().left))).size);
+  expect(lefts).toBeLessThanOrEqual(4);
+  // The crate's angle keeps moving for several frames after one wheel notch:
+  // it eases toward its new angle rather than snapping there.
+  const el = '[data-crate="Warm Up"] [style*="preserve-3d"]';
+  const ry = () => page.locator(el).first().evaluate(n => parseFloat(/rotateY\(([-\d.]+)deg\)/.exec(n.style.transform)[1]));
+  const before = await ry();
+  await page.mouse.move(800, 450);
+  await page.mouse.wheel(0, 200);
+  const samples = [];
+  for (let i = 0; i < 8; i++) { samples.push(await ry()); await page.waitForTimeout(30); }
+  await page.waitForTimeout(600);
+  const after = await ry();
+  expect(after).not.toBe(before);
+  const between = samples.filter(v => Math.abs(v - before) > 0.05 && Math.abs(v - after) > 0.05);
+  expect(between.length).toBeGreaterThan(0);
+});

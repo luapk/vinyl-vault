@@ -23,12 +23,13 @@ import { t } from '../lib/i18n.js';
 import { pillGlassStyle, pillNeutralStyle } from '../lib/pill.js';
 
 const COL_W = 230;            // px of width per column
+const TURN_TAU = 0.11;        // s: how quickly a crate catches up with the scroll
 const MAX_COLS = 4;         // four across at most, even on a wide desktop
 const LONG_PRESS_MS = 480;
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const mono = "'JetBrains Mono', ui-monospace, monospace";
 
-function Crate({ crate, W }) {
+function Crate({ crate, W, frost }) {
   const D = W * 0.62, H = W * 0.42;
   const tint = crate.color || 'rgb(150,150,160)';
   const glass = `linear-gradient(180deg, color-mix(in srgb, ${tint} 30%, transparent), color-mix(in srgb, ${tint} 14%, transparent))`;
@@ -56,7 +57,7 @@ function Crate({ crate, W }) {
       })}
       <div style={{
         position: 'absolute', left: 0, bottom: 0, width: '100%', height: H, borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 8%',
-        background: glass, border: edge, WebkitBackdropFilter: 'blur(3px)', backdropFilter: 'blur(3px)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.45)',
+        background: glass, border: edge, ...(frost ? { WebkitBackdropFilter: 'blur(3px)', backdropFilter: 'blur(3px)' } : {}), boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.45)',
       }}>
         {/* The crate pill, as it appears everywhere else in the app. A long
             name runs to a second line: with fully rounded ends it is still
@@ -79,7 +80,7 @@ const ctlStyle = (danger) => ({
   color: danger ? '#e5484d' : 'rgba(var(--fg),0.92)', boxShadow: 'inset 0 1.5px 0 rgba(255,255,255,0.12)', cursor: 'pointer',
 });
 
-function CrateCell({ crate, W, H, palette, onOpen, onRename, onSetColor, onDelete, menuOpen, setMenu, register }) {
+function CrateCell({ crate, W, H, frost, palette, onOpen, onRename, onSetColor, onDelete, menuOpen, setMenu, register }) {
   const [action, setAction] = useState(null);        // null | 'rename' | 'colour' | 'delete'
   const [draft, setDraft] = useState(crate.name);
   const press = useRef({ timer: 0, fired: false });
@@ -108,7 +109,7 @@ function CrateCell({ crate, W, H, palette, onOpen, onRename, onSetColor, onDelet
         onClick={() => { if (press.current.fired) { press.current.fired = false; return; } onOpen(crate.name); }}
         style={{ position: 'relative', display: 'block', width: '100%', height: H, border: 0, background: 'none', padding: 0, cursor: 'pointer', perspective: 900, WebkitTouchCallout: 'none', userSelect: 'none' }}>
         <div ref={register} style={{ position: 'absolute', left: '50%', top: 14, transformStyle: 'preserve-3d', willChange: 'transform', transform: 'translateX(-50%) rotateX(-12deg) rotateY(-14deg)' }}>
-          <Crate crate={crate} W={W} />
+          <Crate crate={crate} W={W} frost={frost} />
         </div>
       </button>
       {/* The one discreet edit control: three dots, top right of the crate. */}
@@ -186,24 +187,45 @@ export default function CrateTower({ collection, crateNames, crateColors = {}, p
   }, []);
   const W = cols > 2 ? 170 : 150, H = cols > 2 ? 210 : 186;
 
-  // The turn: one rAF per scroll, transforms written straight to each crate.
+  // The turn, written straight to each crate, never through React state.
+  // Each crate EASES toward the angle its place on screen asks for rather
+  // than jumping to it: a mouse wheel scrolls in 100px notches, and mapping
+  // position straight to angle turned the wall in visible steps on desktop.
+  // The ease is timed in real seconds, so it feels the same at 60Hz and
+  // 120Hz, and the loop stops once every crate has caught up. Position is
+  // read off the cell, not the crate: the crate's own box changes with its
+  // turn, which fed back into the angle.
   useEffect(() => {
     if (reducedMotion()) return;
-    let raf = 0;
-    const tick = () => {
+    let raf = 0, last = 0;
+    const cur = new Map();
+    const pose = (el, d) => {
+      el.style.transform = `translateX(-50%) rotateX(${(-10 - d * 6).toFixed(2)}deg) rotateY(${(-14 + d * 30).toFixed(2)}deg) scale(${(1 - Math.abs(d) * 0.1).toFixed(3)})`;
+    };
+    const tick = (now) => {
       raf = 0;
-      const mid = window.innerHeight / 2;
+      const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60; // the first frame of a move is one frame, not a snap
+      last = now;
+      const k = 1 - Math.exp(-dt / TURN_TAU);
+      const vh = window.innerHeight, mid = vh / 2;
+      let moving = false;
       for (const el of els.current.values()) {
-        const r = el.getBoundingClientRect();
-        if (r.bottom < -200 || r.top > window.innerHeight + 200) continue;
-        const d = Math.max(-1, Math.min(1, (r.top + r.height / 2 - mid) / mid));
-        el.style.transform = `translateX(-50%) rotateX(${(-10 - d * 6).toFixed(2)}deg) rotateY(${(-14 + d * 30).toFixed(2)}deg) scale(${(1 - Math.abs(d) * 0.1).toFixed(3)})`;
+        const r = (el.parentElement || el).getBoundingClientRect();
+        const target = Math.max(-1, Math.min(1, (r.top + r.height / 2 - mid) / mid));
+        if (r.bottom < -200 || r.top > vh + 200) { cur.set(el, target); continue; }
+        const was = cur.has(el) ? cur.get(el) : target;
+        const d = Math.abs(target - was) < 0.002 ? target : was + (target - was) * k;
+        if (d !== target) moving = true;
+        if (d !== was || !cur.has(el)) pose(el, d);
+        cur.set(el, d);
       }
+      if (moving) raf = requestAnimationFrame(tick);
+      else last = 0;
     };
     const on = () => { if (!raf) raf = requestAnimationFrame(tick); };
     window.addEventListener('scroll', on, { passive: true });
     window.addEventListener('resize', on);
-    tick();
+    tick(performance.now());
     return () => { window.removeEventListener('scroll', on); window.removeEventListener('resize', on); cancelAnimationFrame(raf); };
   }, [cols, crates]);
 
@@ -224,7 +246,7 @@ export default function CrateTower({ collection, crateNames, crateColors = {}, p
         {columns.map((list, ci) => (
           <div key={ci} style={{ paddingTop: ci % 2 ? Math.round(H / 2) : 0 }}>
             {list.map((c) => (
-              <CrateCell key={c.name} crate={c} W={W} H={H} palette={palette}
+              <CrateCell key={c.name} crate={c} W={W} H={H} frost={cols <= 2} palette={palette}
                 onOpen={onOpen} onRename={onRename} onSetColor={onSetColor} onDelete={onDelete}
                 menuOpen={menu === c.name} setMenu={setMenu}
                 register={(el) => { if (el) els.current.set(c.name, el); else els.current.delete(c.name); }} />

@@ -1340,7 +1340,13 @@ no longer has is not asked about twice.
   straight to the elements in one rAF; still under reduced motion. A tap opens
   the crate in the collection. Editing sits behind ONE icon per crate (three
   dots) or a long press: Rename, Colour (`CRATE_PALETTE`), Delete, which asks
-  first and says the records stay. Guarded by `stress/crate-tower.spec.mjs`.
+  first and says the records stay. Each crate EASES toward
+  its angle (`TURN_TAU`, timed in seconds) rather than being set to it: a mouse
+  wheel scrolls in 100px notches and the wall turned in visible steps on
+  desktop. Position is read off the cell, not the turning crate, whose own box
+  changes with its turn. The glass front's backdrop blur is phone-only: one per
+  crate, re-rendered every frame of a turn, was most of desktop's cost.
+  Guarded by `stress/crate-tower.spec.mjs`.
 - **Crate editing**: in the record detail panel (click a card in grid view),
   and from any track row on the Tracks tab. The carousel view is read-only for
   crates. **A crate holds records, not tracks** (`crates[]` lives on the
