@@ -1333,8 +1333,8 @@ no longer has is not asked about twice.
   own colour with its first four records' covers standing in it, named by the
   app's crate pill (`src/lib/pill.js`, now the ONE copy, shared with the crate
   chips; a long name wraps to a second line and keeps the pill's rounded ends).
-  Columns follow the width, about one per 230px: two on a phone, up to six on a
-  desktop, every other column dropped by half a crate so no two share a row.
+  Columns follow the width, about one per 230px: two on a phone, at most FOUR
+  on a desktop (five or six read as a sea of crates), every other column dropped by half a crate so no two share a row.
   As the page scrolls every crate turns the SAME way (mirrored columns were
   tried and read as fussy), face-on through the middle of the screen, written
   straight to the elements in one rAF; still under reduced motion. A tap opens

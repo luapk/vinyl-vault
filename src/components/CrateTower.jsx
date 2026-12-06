@@ -5,7 +5,7 @@
 //
 // What holds it together:
 // - STAGGERED COLUMNS, as many as the width holds (about one per 230px): two
-//   on a phone, up to six on a desktop, every other column dropped by half a
+//   on a phone, up to four on a desktop, every other column dropped by half a
 //   crate. No two crates share a row, so each turns at its own moment.
 // - THE TURN IS THE SAME WAY for every crate: each starts a little turned
 //   away, passes face-on through the middle of the screen and turns on past
@@ -23,7 +23,7 @@ import { t } from '../lib/i18n.js';
 import { pillGlassStyle, pillNeutralStyle } from '../lib/pill.js';
 
 const COL_W = 230;            // px of width per column
-const MAX_COLS = 6;
+const MAX_COLS = 4;         // four across at most, even on a wide desktop
 const LONG_PRESS_MS = 480;
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const mono = "'JetBrains Mono', ui-monospace, monospace";
