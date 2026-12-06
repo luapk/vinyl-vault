@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
-  Camera, Upload, VinylRecord, Sparkle, X, ArrowUpRight,
+  Camera, Upload, VinylRecord, Sparkle, X,
   Play, Pause, Plus, Check, CaretLeft, CaretRight, CaretDown, MagnifyingGlass,
   DownloadSimple, Printer, GridNine, Stack, PencilSimple, Trash,
   Scan, Crown, SignOut, ChartBar, Users,
-  ImageSquare, Mountains, CloudArrowDown, Wrench, ArrowsDownUp, ArrowsClockwise,
+  ImageSquare, Mountains, CloudArrowDown, ArrowsDownUp, ArrowsClockwise,
   MusicNotes, Waveform, Export, DeviceMobile, Rows, LockSimple, Binoculars,
 } from "@phosphor-icons/react";
 import { useCollection, exportCSV } from "../hooks/useCollection.js";
@@ -41,6 +41,8 @@ import { flyCover } from '../lib/coverFlight.js';
 import { BadgeCelebration, BadgesPanel } from './Badges.jsx';
 import { planAllCelebrations, loadLedger, saveLedger, allUnlockDates, measureAll, suiteLedger } from '../lib/badges.js';
 import ImportProgress from './ImportProgress.jsx';
+import CrateTower from './CrateTower.jsx';
+import { pillGlassStyle } from '../lib/pill.js';
 import DuplicateSheet from './DuplicateSheet.jsx';
 import { useFileImport, ImportStatusList, ImportSummary, ImportShapeWarning } from './FileImport.jsx';
 import { detectBarcode, loadBarcodeDetector } from '../lib/barcodeScanner.js';
@@ -2615,50 +2617,6 @@ const CRATE_PALETTE = [
 // Palette RGB strings for use in rgba() — matches CRATE_PALETTE order
 const PALETTE_RGB = CRATE_PALETTE.map(c => c.rgb);
 
-// ---- Crate colour helpers ---------------------------------------------------
-// Used where a crate colour becomes a filled surface rather than an accent, so
-// whatever sits on top has to stay legible against it.
-
-function hexToRgb(hex) {
-  const h = String(hex || '').replace('#', '');
-  const full = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
-  const n = parseInt(full, 16);
-  return Number.isNaN(n) ? null : { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
-}
-
-// Ink or paper, whichever the eye can actually read on this colour. Most of the
-// palette takes black; the deep purple does not, and guessing would leave that
-// one crate unreadable.
-function contrastInk(hex) {
-  const c = hexToRgb(hex);
-  if (!c) return '#08080c';
-  const lin = (v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
-  const L = 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
-  const onBlack = (L + 0.05) / 0.05;
-  const onWhite = 1.05 / (L + 0.05);
-  return onBlack >= onWhite ? '#08080c' : '#ffffff';
-}
-
-// Same hue, a shade deeper, for the far end of the gradient.
-function shade(hex, amount = 0.18) {
-  const c = hexToRgb(hex);
-  if (!c) return hex;
-  const f = (v) => Math.max(0, Math.round(v * (1 - amount)));
-  return `rgb(${f(c.r)}, ${f(c.g)}, ${f(c.b)})`;
-}
-
-function pillGlassStyle(col, extraStyle = {}) {
-  return {
-    background: `linear-gradient(135deg, ${col}d8 0%, ${col}88 100%)`,
-    border: `1px solid ${col}90`,
-    backdropFilter: 'blur(12px)',
-    WebkitBackdropFilter: 'blur(12px)',
-    boxShadow: `inset 0 1.5px 0 rgba(255,255,255,0.38), inset 0 -1px 0 rgba(0,0,0,0.10), 0 4px 16px ${col}45`,
-    color: 'rgba(var(--fg),0.95)',
-    ...extraStyle,
-  };
-}
-
 function loadCrateColors() {
   try { return JSON.parse(localStorage.getItem('vinylvault_crate_colors') || '{}'); }
   catch { return {}; }
@@ -5181,15 +5139,7 @@ function SmartCratesModal({ collection, onUpdate, onClose, crateColors = {}, onS
 // ----- CratesTabView ---------------------------------------------------------
 
 function CratesTabView({ collection, allCrates, onUpdate, onRename, onDelete, crateColors, onSetColor, onSmartCratesApplied, smartCrateNames = [], smartCrateMeta = [], onOpenCrate, canSmartCrates = true, onUpsell }) {
-  const isLight = document.documentElement.getAttribute('data-theme') === 'light';
   const [smartMode, setSmartMode] = useState(null); // null = closed, 'full' | 'unfiled'
-  const [editingName, setEditingName] = useState(null);
-  const [newName, setNewName] = useState("");
-
-  const commitRename = () => {
-    if (newName.trim() && newName.trim() !== editingName) onRename(editingName, newName.trim());
-    setEditingName(null);
-  };
 
   // Two separate reasons the button can be unavailable, and they need
   // different words: a collection too small to sort, and a tier that does not
@@ -5211,9 +5161,9 @@ function CratesTabView({ collection, allCrates, onUpdate, onRename, onDelete, cr
   });
 
   return (
-    <div className="pt-2 max-w-sm">
+    <div className="pt-2">
       {/* Smart Crates */}
-      <div className="mb-6 pb-6" style={{ borderBottom: '1px solid rgba(var(--fg),0.07)' }}>
+      <div className="mb-6 pb-6 max-w-sm" style={{ borderBottom: '1px solid rgba(var(--fg),0.07)' }}>
         <div className="flex items-center gap-1.5 mb-2">
           <Sparkle size={12} style={{ color: "rgba(var(--fg),0.45)", flexShrink: 0 }} />
           <span className="text-[11px] tracking-[0.2em] uppercase font-mono" style={{ color: "rgba(var(--fg),0.45)" }}>{t('smart.title')}</span>
@@ -5265,76 +5215,13 @@ function CratesTabView({ collection, allCrates, onUpdate, onRename, onDelete, cr
         )}
       </div>
 
-      {/* Crate list */}
-      {allCrates.length > 0 && (
-        <div className="flex items-center gap-1.5 mb-3">
-          <Wrench size={12} style={{ color: "rgba(var(--fg),0.45)", flexShrink: 0 }} />
-          <span className="text-[11px] tracking-[0.2em] uppercase font-mono" style={{ color: "rgba(var(--fg),0.45)" }}>{t('crates.edit')}</span>
-        </div>
-      )}
+      {/* The crates: a staggered glass wall that turns as it scrolls (CrateTower).
+          Tap a crate to open it; the three dots on one, or a long press, edit it. */}
       {allCrates.length === 0 ? (
         <p className="text-[13px] font-mono" style={{ color: "rgba(var(--fg),0.25)" }}>{t('crates.noneHint')}</p>
       ) : (
-        <div className="space-y-2">
-          {allCrates.map((crate) => {
-            const activeColor = crateColors[crate] || null;
-            const crateCount = collection.filter(r => (r.crates || []).includes(crate)).length;
-            // In light mode a crate that has been given a colour wears it: the
-            // whole lozenge fills with that colour as a gradient. While the row
-            // is being edited it drops back to plain, so the colour swatches
-            // stay readable against it.
-            const filled = isLight && !!activeColor && editingName !== crate;
-            const ink = filled ? contrastInk(activeColor) : null;
-            const inkFade = (a) => (ink === '#ffffff' ? `rgba(255,255,255,${a})` : `rgba(8,8,12,${a})`);
-            return (
-              <div key={crate} className={`rounded-xl overflow-hidden${filled ? ' vv-crate-glass' : ''}`}
-                style={filled
-                  ? { '--crate': activeColor, '--crate-deep': shade(activeColor, 0.26), '--crate-shadow': `${activeColor}88` }
-                  : { background: "rgba(var(--fg),0.025)", border: `1px solid ${activeColor ? activeColor + '33' : 'rgba(var(--fg),0.07)'}`, boxShadow: activeColor ? `0 0 20px -6px ${activeColor}66` : 'none' }}>
-                <div className="flex items-center gap-3 px-3.5 py-3">
-                  {/* Solid colour circle. Redundant once the row itself is the
-                      colour, so it steps aside. */}
-                  {!filled && (
-                    <span style={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, background: activeColor || 'rgba(var(--fg),0.28)', display: 'inline-block' }} />
-                  )}
-                  {editingName === crate ? (
-                    <input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") commitRename(); if (e.key === "Escape") setEditingName(null); }} className="flex-1 rounded-lg px-3 py-1 text-[13px] font-mono outline-none" style={{ background: "rgba(var(--fg),0.07)", border: "1px solid rgba(var(--fg),0.14)" }} />
-                  ) : (
-                    <div className="flex-1 flex items-baseline gap-2 min-w-0">
-                      <span className="text-[13px] font-mono truncate" style={{ color: filled ? ink : 'rgba(var(--fg),0.80)', fontWeight: filled ? 600 : 400 }}>{crate}</span>
-                      <span className="text-[11px] font-mono flex-shrink-0" style={{ color: filled ? inkFade(0.6) : 'rgba(var(--fg),0.28)' }}>{crateCount}</span>
-                    </div>
-                  )}
-                  {editingName !== crate && (
-                    <button onClick={() => onOpenCrate?.(crate)} title={`Open "${crate}" in Collection`} className="w-8 h-8 rounded-full flex items-center justify-center transition-all" style={{ color: filled ? ink : (activeColor || 'rgba(var(--fg),0.45)') }} onMouseEnter={e => e.currentTarget.style.opacity = '0.7'} onMouseLeave={e => e.currentTarget.style.opacity = '1'}><ArrowUpRight size={14} weight="bold" /></button>
-                  )}
-                  {editingName === crate ? (
-                    <button onClick={commitRename} className="w-8 h-8 rounded-full flex items-center justify-center transition-all" style={{ color: 'rgba(var(--fg),0.55)' }} onMouseEnter={e => e.currentTarget.style.color='rgba(var(--fg),0.9)'} onMouseLeave={e => e.currentTarget.style.color='rgba(var(--fg),0.55)'}><Check size={12} weight="bold" /></button>
-                  ) : (
-                    <button onClick={() => { setEditingName(crate); setNewName(crate); }} className="w-8 h-8 rounded-full flex items-center justify-center transition-all" style={{ color: filled ? inkFade(0.75) : 'rgba(var(--fg),0.35)' }} onMouseEnter={e => { e.currentTarget.style.color = filled ? ink : 'rgba(var(--fg),0.75)'; }} onMouseLeave={e => { e.currentTarget.style.color = filled ? inkFade(0.75) : 'rgba(var(--fg),0.35)'; }}><PencilSimple size={13} /></button>
-                  )}
-                  <button onClick={() => { if (window.confirm(`Delete the "${crate}" crate? Records in this crate will not be deleted.`)) onDelete(crate); }} className="w-8 h-8 rounded-full flex items-center justify-center transition-all" style={{ color: filled ? inkFade(0.55) : "rgba(220,100,100,0.35)" }} onMouseEnter={e => { e.currentTarget.style.color = filled ? ink : 'rgba(220,100,100,0.75)'; }} onMouseLeave={e => { e.currentTarget.style.color = filled ? inkFade(0.55) : 'rgba(220,100,100,0.35)'; }}><Trash size={13} /></button>
-                </div>
-                {editingName === crate && (
-                  <div className="flex items-center gap-2 px-3 pb-3 pt-0 flex-wrap">
-                    <span className="text-[11px] tracking-[0.18em] uppercase font-mono text-white/20 mr-1">{t('crates.colour')}</span>
-                    {CRATE_PALETTE.map(({ id, hex }) => {
-                      const isActive = activeColor === hex;
-                      return (
-                        <button key={id} onClick={() => onSetColor(crate, isActive ? null : hex)} title={id}
-                          style={{ width: 14, height: 14, borderRadius: '50%', flexShrink: 0, background: hex, border: isActive ? '2px solid rgba(var(--fg),0.85)' : '1.5px solid rgba(var(--fg),0.12)', boxShadow: isActive ? `0 0 8px ${hex}` : 'none', transition: 'all 0.15s', transform: isActive ? 'scale(1.2)' : 'scale(1)' }}
-                        />
-                      );
-                    })}
-                    {activeColor && (
-                      <button onClick={() => onSetColor(crate, null)} className="text-[11px] font-mono tracking-wide ml-1 transition-all" style={{ color: 'rgba(var(--fg),0.22)', borderBottom: '1px solid rgba(var(--fg),0.10)', lineHeight: '1.1' }}>{t('crates.clear')}</button>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <CrateTower collection={collection} crateNames={allCrates} crateColors={crateColors} palette={CRATE_PALETTE}
+          onOpen={(name) => onOpenCrate?.(name)} onRename={onRename} onSetColor={onSetColor} onDelete={onDelete} />
       )}
 
       {smartMode && <SmartCratesModal collection={collection} onUpdate={onUpdate} onClose={() => setSmartMode(null)} crateColors={crateColors} onSetColor={onSetColor} onApplied={onSmartCratesApplied} mode={smartMode} existingCrates={smartCrateMeta} />}

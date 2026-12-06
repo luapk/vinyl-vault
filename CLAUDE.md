@@ -702,6 +702,8 @@ src/
     CrateWall.jsx      # Lab: the three.js crate wall
     LanguageSelect.jsx # the language switch (pricing, sign-in, account panel)
     ImportProgress.jsx # the import loader: source to Found Sound, count, time left
+    CrateTower.jsx     # the Crates tab: a staggered glass wall of crates that turns as it scrolls
+    DuplicateSheet.jsx # "You already have this one": save on a release already owned
   hooks/
     useAuth.js         # Supabase auth state + sign in/out/oauth
     useCollection.js   # collection state, localStorage + Supabase sync
@@ -1325,6 +1327,20 @@ no longer has is not asked about twice.
   broken upstream is 502, and a hung one is 504. Returning 502 for a dead link
   turned an ordinary missing resource into a platform error alert.
 - **Large single file**: all UI lives in `VinylVault.jsx`. When editing, use grep/search to navigate -- the file is ~3000 lines.
+- **The Crates tab is a staggered glass wall** (`CrateTower.jsx`), picked in a
+  hands-on audition (tower, glass, staggered, "same way") over the list of rows
+  with an icon per action it replaced. Every crate is a tinted glass box in its
+  own colour with its first four records' covers standing in it, named by the
+  app's crate pill (`src/lib/pill.js`, now the ONE copy, shared with the crate
+  chips; a long name wraps to a second line and keeps the pill's rounded ends).
+  Columns follow the width, about one per 230px: two on a phone, up to six on a
+  desktop, every other column dropped by half a crate so no two share a row.
+  As the page scrolls every crate turns the SAME way (mirrored columns were
+  tried and read as fussy), face-on through the middle of the screen, written
+  straight to the elements in one rAF; still under reduced motion. A tap opens
+  the crate in the collection. Editing sits behind ONE icon per crate (three
+  dots) or a long press: Rename, Colour (`CRATE_PALETTE`), Delete, which asks
+  first and says the records stay. Guarded by `stress/crate-tower.spec.mjs`.
 - **Crate editing**: in the record detail panel (click a card in grid view),
   and from any track row on the Tracks tab. The carousel view is read-only for
   crates. **A crate holds records, not tracks** (`crates[]` lives on the

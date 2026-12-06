@@ -440,67 +440,6 @@ body {
     0 0 0 1px rgba(var(--fg), 0.05);
 }
 
-/* ---- Glass crate lozenges ---------------------------------------------------
-   A coloured crate row rendered as a slab of tinted glass rather than a flat
-   fill. The colour arrives as --crate (solid) and --crate-deep (a shade), set
-   inline per crate; everything that makes it three-dimensional lives here:
-   a top-lit gradient through the tint, a lit top rim and shaded bottom rim,
-   a coloured drop shadow so it sits above the page, and a diagonal specular
-   sweep on ::before. */
-.vv-crate-glass {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  background:
-    linear-gradient(168deg,
-      color-mix(in srgb, var(--crate) 82%, white) 0%,
-      var(--crate) 45%,
-      var(--crate-deep) 100%);
-  backdrop-filter: blur(10px) saturate(160%);
-  -webkit-backdrop-filter: blur(10px) saturate(160%);
-  border: 1px solid var(--crate-deep);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
-    inset 1px 0 0 rgba(255, 255, 255, 0.20),
-    0 8px 18px -8px var(--crate-shadow),
-    0 2px 4px rgba(20, 20, 30, 0.12);
-  transition: transform 0.18s, box-shadow 0.18s;
-}
-/* Browsers without color-mix still get a solid tint rather than nothing */
-@supports not (background: color-mix(in srgb, red 50%, white)) {
-  .vv-crate-glass {
-    background: linear-gradient(168deg, var(--crate) 0%, var(--crate) 45%, var(--crate-deep) 100%);
-  }
-}
-.vv-crate-glass::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(122deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.10) 34%, transparent 56%);
-  pointer-events: none;
-}
-/* A soft highlight riding the top edge, like light caught on a bevel */
-.vv-crate-glass::after {
-  content: '';
-  position: absolute;
-  left: 8%;
-  right: 8%;
-  top: 0;
-  height: 42%;
-  background: radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.34), transparent 70%);
-  pointer-events: none;
-}
-.vv-crate-glass > * { position: relative; z-index: 1; }
-.vv-crate-glass:hover {
-  transform: translateY(-1px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
-    0 12px 24px -8px var(--crate-shadow),
-    0 2px 4px rgba(20, 20, 30, 0.12);
-}
-
 /* ----- Trace radar -----------------------------------------------------------
    The sweep shown while a hunt runs. It is honest theatre: the hunt really is
    doing three network round trips, and a bare spinner would say nothing about
