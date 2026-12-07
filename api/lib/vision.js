@@ -1,6 +1,6 @@
 import { recordAiUsage } from './aiUsage.js';
 
-const PROMPT = `Analyse this photo of a vinyl record sleeve or label. Return ONLY valid JSON (no markdown fences, no preamble) in this exact shape:
+export const PROMPT = `Analyse this photo of a vinyl record sleeve or label. Return ONLY valid JSON (no markdown fences, no preamble) in this exact shape:
 
 {
   "identified": boolean,

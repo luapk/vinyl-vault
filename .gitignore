@@ -16,3 +16,7 @@ email/.sent-*.log
 # Python bytecode from the brand/ logo scripts
 __pycache__/
 *.pyc
+
+# Vision eval: users photos, and per-run output
+scripts/vision-eval/.img/
+scripts/vision-eval/results/
