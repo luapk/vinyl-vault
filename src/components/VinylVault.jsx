@@ -34,6 +34,7 @@ import { uploadUserCover } from '../lib/coverCache.js';
 import TrackRow from './TrackRow.jsx';
 import EqBars from './EqBars.jsx';
 import DemoReel, { ReelPill } from './DemoReel.jsx';
+import LimitCard from './LimitCard.jsx';
 import LanguageSelect from './LanguageSelect.jsx';
 import CrateDig from './CrateDig.jsx';
 import { createPortal } from 'react-dom';
@@ -633,7 +634,7 @@ export default function VinylVault() {
   const lang = useLang();
   const { isDark, toggleTheme } = useTheme();
   const { user, profile, loading: authLoading, isAdmin, accessToken, signIn, signUp, signOut, signInWithGoogle, isSupabaseEnabled, updateDisplayName, updateProfile, updateAvatar, updatePreferences, refreshProfile } = useAuth();
-  const { tier, isPaid, isActive, startCheckout, openPortal } = useSubscription(user, profile);
+  const { tier, isPaid, isActive, scansPeriodEnd, startCheckout, openPortal } = useSubscription(user, profile);
   // Which tier each feature needs, as the database currently says. The shipped
   // map is the default and an override moves one feature; the version bumps
   // when a load lands so the memo below recomputes.
@@ -720,10 +721,11 @@ export default function VinylVault() {
   const [authInitialMode, setAuthInitialMode] = useState(() => (reelSeen ? 'signin' : 'signup'));
   const [showAccount, setShowAccount] = useState(false);
   const [showPricingModal, setShowPricingModal] = useState(false);
-  // Why the upgrade sheet opened, when a free limit opened it: 'scan' or
-  // 'collection'. A sheet that appears mid-scan with no reason reads as a bug.
+  // A free limit hit ('scan' or 'collection') opens LimitCard, which says
+  // which one and offers the upgrade; its Upgrade opens the plans. The plans
+  // appearing mid-scan with no reason read as a bug.
   const [limitReason, setLimitReason] = useState(null);
-  const offerUpgradeFor = (reason) => { setLimitReason(reason); setShowPricingModal(true); };
+  const offerUpgradeFor = (reason) => { setLimitReason(reason || 'scan'); };
   // The server's 402 names which free limit was hit.
   const limitFrom402 = async (response) => {
     const body = await response.json().catch(() => ({}));
@@ -1714,22 +1716,23 @@ export default function VinylVault() {
       {showPricingModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center"
           style={{ background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' }}
-          onClick={() => { setShowPricingModal(false); setLimitReason(null); }}>
+          onClick={() => setShowPricingModal(false)}>
           {/* Acid card on the scrim: the tier panels are drawn as ink keylines
               on acid, so they need the acid ground to read at all. */}
           <div className="vv-pricing-wrap" style={{ width: '100%', padding: '20px 16px 18px', margin: '0 16px', borderRadius: 24, background: '#cafe04', maxHeight: '92vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
-            {limitReason && (
-              <p data-limit-reason={limitReason} style={{ margin: '0 0 14px', textAlign: 'center', fontSize: 15, lineHeight: 1.35, color: '#08080c', fontWeight: 600 }}>
-                {limitReason === 'collection' ? t('limit.collection', { n: FREE_RECORDS }) : t('limit.scans', { n: FREE_SCANS })}
-              </p>
-            )}
-            <TierCarousel onGetStarted={() => { setShowPricingModal(false); setLimitReason(null); }} onCheckout={startCheckout} />
-            <button onClick={() => { setShowPricingModal(false); setLimitReason(null); }}
+            <TierCarousel onGetStarted={() => setShowPricingModal(false)} onCheckout={startCheckout} />
+            <button onClick={() => setShowPricingModal(false)}
               style={{ display: 'block', margin: '16px auto 0', fontSize: 13, fontFamily: 'monospace', color: 'rgba(8,8,12,0.55)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
               Close
             </button>
           </div>
         </div>
+      )}
+
+      {limitReason && (
+        <LimitCard reason={limitReason} periodEnd={scansPeriodEnd}
+          onUpgrade={() => { setLimitReason(null); setShowPricingModal(true); }}
+          onClose={() => setLimitReason(null)} />
       )}
 
       <PWAInstallBanner accentRGB={accentRGB} />

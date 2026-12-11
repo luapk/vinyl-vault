@@ -261,9 +261,16 @@ to be written down.
   once the collection holds `FREE_RECORDS`: a search by name builds its record
   through that pick, and without the collection limit search would be the new
   uncapped route. `/api/scan` answers 402 with `error` set to
-  `scan_limit_reached` or `collection_limit_reached`, and the app opens the
-  upgrade sheet with a line saying which (`limitReason`, `limit.*` strings).
-  A batch stops at the first 402. Guarded by `api/__tests__/scan-limits.test.js`,
+  `scan_limit_reached` or `collection_limit_reached`, and the app shows
+  `LimitCard` (`src/components/LimitCard.jsx`, picked in an audition over a
+  bottom sheet with a meter and a full acid takeover): the About walkthrough
+  card's shape with the crate on the acid disc, arms folded
+  (`public/limit-arms.webp`, frame 70 of `splash.webp`). It names the limit,
+  says when free scans come back (`scansBackOn`: the period end, or the first
+  of next month once that has passed), says what is already there stays, and
+  offers Upgrade (opens the plans, where the plan and founding price are
+  chosen) or Not now. Light mode takes the walkthrough card's ink swap. A
+  batch stops at the first 402. `stress/limits.spec.mjs` covers the card. Guarded by `api/__tests__/scan-limits.test.js`,
   which runs the real handler against a fake database: the stress suite stubs
   `/api/scan` and never reaches this code.
 - **A lapsed subscriber is a free user, not an exempt one.** `tierAllows` takes
@@ -718,6 +725,7 @@ src/
     ImportProgress.jsx # the import loader: source to Found Sound, count, time left
     CrateTower.jsx     # the Crates tab: a staggered glass wall of crates that turns as it scrolls
     DuplicateSheet.jsx # "You already have this one": save on a release already owned
+    LimitCard.jsx      # the free-tier limit card: scans used up, or the collection full
   hooks/
     useAuth.js         # Supabase auth state + sign in/out/oauth
     useCollection.js   # collection state, localStorage + Supabase sync
