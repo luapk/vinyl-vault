@@ -203,7 +203,7 @@ it exists and otherwise a lazily-loaded ZXing WASM build, served from our own
 origin (`public/zxing_reader.wasm`, not the library's default CDN). Reads are
 checksum-validated (`src/lib/ean13.js`) before being sent, so a partial read is
 dropped rather than looked up. The decoded number goes to `/api/scan` as
-`{ barcode }`, which skips Claude entirely and does a single Discogs barcode
+`{ barcode }`, which skips Claude entirely (though it counts as one of the free tier's scans) and does a single Discogs barcode
 search. `npm run bench:barcode` renders 100 barcodes under camera-like
 degradation and reports read rate and decode time.
 
@@ -215,7 +215,8 @@ to be written down.
 
 | Feature | Tier | Enforced |
 | --- | --- | --- |
-| Unlimited scans | Selector | `api/scan.js`, server |
+| Unlimited scans (free: `FREE_SCANS`, 50 a month, photo and barcode alike) | Selector | `api/scan.js`, server |
+| Unlimited collection (free: `FREE_RECORDS`, 100 records) | Selector | `api/scan.js`, server |
 | Bulk import (Discogs, CSV, pasted list) | Selector | `api/discogs-import.js` + `api/import-worker.js`, server |
 | Wishlist tab | Selector | client only |
 | Smart crates | Selector | `api/smart-crates.js`, server |
@@ -252,6 +253,19 @@ to be written down.
   breaking a free feature. It opens no hole that `discogs-search` does not
   already have (see the security rules), and it is reachable only by a client
   that has defeated its own gate.
+- **The free tier has two limits, and both are totals.** `FREE_SCANS` counts
+  EVERY scan: a photo of a sleeve or label and a barcode alike. Barcodes were
+  exempt (they make no model call, and the card once sold them uncapped), and
+  a free account catalogued 339 records with them in a week. A pick from
+  results (`discogsId`) is not a scan, so it is not counted, but it IS refused
+  once the collection holds `FREE_RECORDS`: a search by name builds its record
+  through that pick, and without the collection limit search would be the new
+  uncapped route. `/api/scan` answers 402 with `error` set to
+  `scan_limit_reached` or `collection_limit_reached`, and the app opens the
+  upgrade sheet with a line saying which (`limitReason`, `limit.*` strings).
+  A batch stops at the first 402. Guarded by `api/__tests__/scan-limits.test.js`,
+  which runs the real handler against a fake database: the stress suite stubs
+  `/api/scan` and never reaches this code.
 - **A lapsed subscriber is a free user, not an exempt one.** `tierAllows` takes
   `isActive` for that reason. The scan limit was once skipped unless the
   subscription was active, so cancelling granted unlimited scans: the one status

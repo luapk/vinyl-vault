@@ -9,7 +9,7 @@ import { analyzeImage } from './lib/google-vision.js';
 import { scoreCandidate, rankCandidates } from './lib/scoring.js';
 import { createClient } from '@supabase/supabase-js';
 import { requireAuth } from './lib/auth.js';
-import { FREE_SCANS, tierAllows } from '../src/lib/pricing.js';
+import { FREE_SCANS, FREE_RECORDS, tierAllows } from '../src/lib/pricing.js';
 import { refreshFeatureOverrides } from './lib/tier.js';
 import { aiUsageHandler, setAiUser } from './lib/aiUsage.js';
 
@@ -23,8 +23,14 @@ import { aiUsageHandler, setAiUser } from './lib/aiUsage.js';
 // same drift the tier map exists to prevent.
 const scanLimitFor = (tier, isActive) =>
   (tierAllows('scanUnlimited', tier, isActive) ? Infinity : FREE_SCANS);
+const recordLimitFor = (tier) =>
+  (tierAllows('collectionUnlimited', tier, true) ? Infinity : FREE_RECORDS);
 
-async function _doCheckAndIncrementScanLimit(userId) {
+// Two limits, checked in this order. The collection limit applies to every
+// request, a search pick (`discogsId`) included, because that is how a record
+// found by name is built; the scan limit counts photo and barcode scans, and a
+// pick is not one (it resolves a scan already counted, or a search).
+async function _doCheckAndIncrementScanLimit(userId, { countScan = true } = {}) {
   if (!userId) return null; // unauthenticated: allow (will be rate-limited separately)
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -51,6 +57,17 @@ async function _doCheckAndIncrementScanLimit(userId) {
   // granted unlimited scans: the one status that should restrict a person was
   // the one that let them through.
   const effectiveTier = hasAccess ? tier : 'digger';
+
+  const recLimit = recordLimitFor(effectiveTier);
+  if (recLimit !== Infinity) {
+    const { count, error } = await supabase.from('records')
+      .select('id', { count: 'exact', head: true }).eq('user_id', userId);
+    if (!error && (count ?? 0) >= recLimit) {
+      return { blocked: true, reason: 'collection_limit_reached', tier: effectiveTier, limit: recLimit, used: count };
+    }
+  }
+  if (!countScan) return null;
+
   const limit = scanLimitFor(effectiveTier, true);
 
   // Auto-reset if period has rolled over
@@ -59,7 +76,7 @@ async function _doCheckAndIncrementScanLimit(userId) {
   const currentCount = now >= periodEnd ? 0 : (profile.scans_this_period || 0);
 
   if (currentCount >= limit) {
-    return { blocked: true, tier: effectiveTier, limit, used: currentCount };
+    return { blocked: true, reason: 'scan_limit_reached', tier: effectiveTier, limit, used: currentCount };
   }
 
   // Increment counter (the RPC handles reset atomically)
@@ -67,11 +84,11 @@ async function _doCheckAndIncrementScanLimit(userId) {
   return null;
 }
 
-async function checkAndIncrementScanLimit(userId) {
+async function checkAndIncrementScanLimit(userId, opts) {
   // 5s ceiling: a slow/unresponsive Supabase must not hang the scan pipeline.
   // On timeout we resolve null (allow the scan) rather than blocking the user.
   return Promise.race([
-    _doCheckAndIncrementScanLimit(userId),
+    _doCheckAndIncrementScanLimit(userId, opts),
     new Promise(resolve => setTimeout(() => resolve(null), 5000)),
   ]);
 }
@@ -208,24 +225,17 @@ async function handler(req, res) {
 
   const { image, mediaType, discogsId, barcode, vision: clientVision } = req.body || {};
 
-  // Enforce scan limits on image scans only.
-  //
-  // Two things are exempt and both for the same reason: they are not an AI
-  // photo scan, which is the thing the allowance is sold in units of.
-  //
-  //   `discogsId` is a disambiguation resolution, part of a scan already counted.
-  //
-  //   `barcode` was decoded on the device. It makes no model call at all, just
-  //   one Discogs lookup, and the pricing card sells barcode scanning to the
-  //   free tier with no cap beside it. Metering it against the photo allowance
-  //   meant a free user who scanned thirty barcodes was told to upgrade to keep
-  //   using a feature the card says is theirs, and an account whose count had
-  //   run up could not scan a barcode at all.
-  if (!discogsId && !barcode) {
-    const limitResult = await checkAndIncrementScanLimit(authUser.id).catch(() => null);
+  // The free tier's limits (see FREE_SCANS and FREE_RECORDS in pricing.js).
+  // A photo scan and a barcode scan each count as one scan: barcodes were
+  // exempt until a free account catalogued 300 records with them. A
+  // `discogsId` pick is not counted as a scan (it resolves a photo or barcode
+  // scan already counted, or a search by name), but it is still refused once
+  // the collection is full, since it is how a searched record is built.
+  {
+    const limitResult = await checkAndIncrementScanLimit(authUser.id, { countScan: !discogsId }).catch(() => null);
     if (limitResult?.blocked) {
       return res.status(402).json({
-        error: 'scan_limit_reached',
+        error: limitResult.reason,
         tier: limitResult.tier,
         limit: limitResult.limit,
         used: limitResult.used,

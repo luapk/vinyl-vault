@@ -9,7 +9,14 @@ export const PRICE_SELECTOR_YEAR  = 18;
 export const PRICE_RESIDENT_YEAR  = 79;
 export const PRICE_FOUNDING       = 59;
 export const FOUNDING_SEATS       = 500;
-export const FREE_SCANS           = 30;
+// The free tier's two limits, and they are both totals. FREE_SCANS counts
+// EVERY scan, photo and barcode alike: barcodes were once exempt, and one free
+// account catalogued 300 records with them. A search pick is not a scan (it
+// resolves one), so FREE_RECORDS is what stops a free account building a
+// whole collection by name search instead. Either limit, whichever comes
+// first, offers the upgrade.
+export const FREE_SCANS           = 50;
+export const FREE_RECORDS         = 100;
 // NOT ENFORCED. This was on the pricing card as a Digger cap and no code ever
 // checked it, so label printing has always been unlimited for everyone. Kept
 // only as the number to use if a cap is ever actually built; nothing reads it
@@ -41,6 +48,7 @@ export const TIERS = {
 // purpose: a gate should have to be written down.
 export const FEATURE_TIER = {
   scanUnlimited: TIERS.SELECTOR,
+  collectionUnlimited: TIERS.SELECTOR,
   bulkImport:    TIERS.SELECTOR,
   wishlist:      TIERS.SELECTOR,
   smartCrates:   TIERS.SELECTOR,
@@ -53,7 +61,8 @@ export const FEATURE_TIER = {
 // whether moving it is safe, so the panel says so rather than assuming the
 // person moving it remembers.
 export const FEATURE_META = {
-  scanUnlimited: { label: 'Unlimited scans',   enforced: 'server', where: 'api/scan.js',         note: 'Free tier is capped at ' + FREE_SCANS + ' scans a month.' },
+  scanUnlimited: { label: 'Unlimited scans',   enforced: 'server', where: 'api/scan.js',         note: 'Free tier is capped at ' + FREE_SCANS + ' scans a month, photo and barcode alike.' },
+  collectionUnlimited: { label: 'Unlimited collection', enforced: 'server', where: 'api/scan.js', note: 'Free tier holds ' + FREE_RECORDS + ' records; every scan and search pick is refused past that.' },
   bulkImport:    { label: 'Bulk import',       enforced: 'server', where: 'api/discogs-import.js + api/import-worker.js', note: 'A file is up to 1000 Discogs lookups, against a limit shared with live scanning.' },
   wishlist:      { label: 'Wishlist tab',      enforced: 'client', where: 'nav gate',            note: 'A view over data the user already owns.' },
   smartCrates:   { label: 'Smart crates',      enforced: 'server', where: 'api/smart-crates.js', note: 'Sends up to 2MB to Claude and asks 8192 tokens back.' },

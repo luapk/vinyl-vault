@@ -20,7 +20,7 @@ import PricingScreen, { TierCarousel } from "./PricingScreen.jsx";
 import WishlistView from "./Wishlist.jsx";
 import { getNotificationCount, getLastSeenTs, markNotifsSeen, getUnreadMessageCount } from '../lib/social.js';
 import { spaceIconFor } from '../lib/avatarIcon.js';
-import { tierAllows } from '../lib/pricing.js';
+import { tierAllows, FREE_SCANS, FREE_RECORDS } from '../lib/pricing.js';
 import { VINYL_COLORS } from '../lib/vinylColors.js';
 import { APP_NAME, SCRIPT } from '../lib/brand.js';
 import { CODE_INPUT_PROPS } from '../lib/codeInput.js';
@@ -720,6 +720,15 @@ export default function VinylVault() {
   const [authInitialMode, setAuthInitialMode] = useState(() => (reelSeen ? 'signin' : 'signup'));
   const [showAccount, setShowAccount] = useState(false);
   const [showPricingModal, setShowPricingModal] = useState(false);
+  // Why the upgrade sheet opened, when a free limit opened it: 'scan' or
+  // 'collection'. A sheet that appears mid-scan with no reason reads as a bug.
+  const [limitReason, setLimitReason] = useState(null);
+  const offerUpgradeFor = (reason) => { setLimitReason(reason); setShowPricingModal(true); };
+  // The server's 402 names which free limit was hit.
+  const limitFrom402 = async (response) => {
+    const body = await response.json().catch(() => ({}));
+    return body?.error === 'collection_limit_reached' ? 'collection' : 'scan';
+  };
   const [checkoutSuccess, setCheckoutSuccess] = useState(() => new URLSearchParams(window.location.search).get('checkout') === 'success');
   // Smart crate suggestions, as {name, description}. The description is what a
   // later "sort unfiled" run needs to file accurately into a crate it did not
@@ -1052,7 +1061,7 @@ export default function VinylVault() {
   const scanDataUrl = async (dataUrl, signal) => {
     const base64Data = dataUrl.split(",")[1];
     const response = await scanFetch({ image: base64Data, mediaType: "image/jpeg" }, signal);
-    if (response.status === 402) throw new Error("scan_limit_reached");
+    if (response.status === 402) { const e = new Error("scan_limit_reached"); e.limit = await limitFrom402(response); throw e; }
     if (response.status === 401) throw new Error(t('err.session'));
     if (response.status === 503) throw new Error(t('err.busy'));
     if (!response.ok) {
@@ -1071,7 +1080,7 @@ export default function VinylVault() {
     setImageUrl(null);
     try {
       const response = await scanFetch({ barcode: code }, undefined);
-      if (response.status === 402) { setPhase("idle"); setShowPricingModal(true); return; }
+      if (response.status === 402) { setPhase("idle"); offerUpgradeFor(await limitFrom402(response)); return; }
       if (response.status === 401) throw new Error(t('err.session'));
       if (response.status === 503) throw new Error(t('err.busy'));
       if (!response.ok) throw new Error(`API ${response.status}`);
@@ -1120,7 +1129,7 @@ export default function VinylVault() {
       } catch (fetchErr) {
         if (fetchErr.message === "scan_limit_reached") {
           setPhase("idle");
-          setShowPricingModal(true);
+          offerUpgradeFor(fetchErr.limit);
           return null;
         }
         throw fetchErr;
@@ -1195,6 +1204,7 @@ export default function VinylVault() {
     setErrorMsg("");
     try {
       const response = await scanFetch({ discogsId: candidate.id, vision: visionData }, controller.signal);
+      if (response.status === 402) { setPhase("idle"); offerUpgradeFor(await limitFrom402(response)); return; }
       if (response.status === 401) throw new Error(t('err.session'));
       if (!response.ok) throw new Error(describeScanFailure(response.status));
       const data = await response.json();
@@ -1342,6 +1352,15 @@ export default function VinylVault() {
         }
       } catch (batchErr) {
         clearTimeout(timeoutId);
+        if (batchErr?.message === "scan_limit_reached") {
+          // A free limit stops the run: every item after this would be refused too.
+          batchStopped = true;
+          const q = [...batchQueueRef.current];
+          for (let k = i; k < q.length; k++) if (q[k].status === "processing" || q[k].status === "queued") q[k] = { ...q[k], status: "error", errorMsg: t(batchErr.limit === 'collection' ? 'limit.collection' : 'limit.scans', { n: batchErr.limit === 'collection' ? FREE_RECORDS : FREE_SCANS }) };
+          syncQueue(q);
+          offerUpgradeFor(batchErr.limit);
+          break;
+        }
         const errMsg = batchErr?.name === "AbortError" ? t('err.timedOut') : (batchErr?.message || t('err.unknown'));
         console.error(`[batch] item ${i} error:`, errMsg);
         const q = [...batchQueueRef.current];
@@ -1695,12 +1714,17 @@ export default function VinylVault() {
       {showPricingModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center"
           style={{ background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' }}
-          onClick={() => setShowPricingModal(false)}>
+          onClick={() => { setShowPricingModal(false); setLimitReason(null); }}>
           {/* Acid card on the scrim: the tier panels are drawn as ink keylines
               on acid, so they need the acid ground to read at all. */}
           <div className="vv-pricing-wrap" style={{ width: '100%', padding: '20px 16px 18px', margin: '0 16px', borderRadius: 24, background: '#cafe04', maxHeight: '92vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
-            <TierCarousel onGetStarted={() => setShowPricingModal(false)} onCheckout={startCheckout} />
-            <button onClick={() => setShowPricingModal(false)}
+            {limitReason && (
+              <p data-limit-reason={limitReason} style={{ margin: '0 0 14px', textAlign: 'center', fontSize: 15, lineHeight: 1.35, color: '#08080c', fontWeight: 600 }}>
+                {limitReason === 'collection' ? t('limit.collection', { n: FREE_RECORDS }) : t('limit.scans', { n: FREE_SCANS })}
+              </p>
+            )}
+            <TierCarousel onGetStarted={() => { setShowPricingModal(false); setLimitReason(null); }} onCheckout={startCheckout} />
+            <button onClick={() => { setShowPricingModal(false); setLimitReason(null); }}
               style={{ display: 'block', margin: '16px auto 0', fontSize: 13, fontFamily: 'monospace', color: 'rgba(8,8,12,0.55)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
               Close
             </button>

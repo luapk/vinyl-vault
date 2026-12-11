@@ -6,6 +6,7 @@ import {
   PRICE_FOUNDING,
   FOUNDING_SEATS,
   FREE_SCANS,
+  FREE_RECORDS,
 } from '../lib/pricing.js';
 import { APP_NAME, SCRIPT } from '../lib/brand.js';
 import { supabase } from '../lib/supabase.js';
@@ -207,7 +208,7 @@ function TierCard({ tier, onGetStarted, onCheckout, onUpsell, foundingSold }) {
         {features.map(f => (
           <div key={f} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 7 }}>
             <Check size={11} weight="bold" style={{ color: INK, marginTop: 2, flexShrink: 0 }} />
-            <span style={{ fontSize: 12, color: 'rgba(8,8,12,0.78)', lineHeight: 1.4 }}>{t(f, { n: FREE_SCANS })}</span>
+            <span style={{ fontSize: 12, color: 'rgba(8,8,12,0.78)', lineHeight: 1.4 }}>{t(f, { n: FREE_SCANS, records: FREE_RECORDS })}</span>
           </div>
         ))}
 

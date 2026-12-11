@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { supabase } from '../lib/supabase.js';
-import { FREE_SCANS } from '../lib/pricing.js';
+import { FREE_SCANS, FREE_RECORDS } from '../lib/pricing.js';
 
 export function useSubscription(user, profile) {
   const tier   = profile?.subscription_tier   || 'digger';
@@ -16,6 +16,7 @@ export function useSubscription(user, profile) {
   const scanLimit = LIMITS[effectiveTier] ?? LIMITS.digger;
   const isPaid = effectiveTier === 'selector' || effectiveTier === 'resident';
   const scansRemaining = isPaid ? Infinity : Math.max(0, scanLimit - scansUsed);
+  const recordLimit = isPaid ? Infinity : FREE_RECORDS;
 
   const startCheckout = useCallback(async (priceId) => {
     if (!user?.id) throw new Error('Not logged in');
@@ -45,5 +46,5 @@ export function useSubscription(user, profile) {
     window.location.href = data.url;
   }, [user]);
 
-  return { tier, status, isActive, isPaid, scanLimit, scansUsed, scansRemaining, scansPeriodEnd, startCheckout, openPortal };
+  return { tier, status, isActive, isPaid, scanLimit, recordLimit, scansUsed, scansRemaining, scansPeriodEnd, startCheckout, openPortal };
 }
