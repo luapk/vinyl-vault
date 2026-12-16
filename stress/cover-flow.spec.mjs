@@ -46,18 +46,20 @@ test('a phone on its side gets the cover flow full screen, and turning it uprigh
   await expect(page.getByLabel(/Angled stack: swipe/)).toBeVisible();
   await expect(page.getByText(/^5 of 30$/)).toBeVisible();
 
-  // And back on its side: a tap on the record in view turns it over (the
-  // records are sleeves now, with a spine and a back), and a second tap, on
-  // its back, turns it face up and opens it.
+  // And back on its side. The records are sleeves, and one leaving to the
+  // left rolls over on the way, so the record just passed rests back edge
+  // out (rotateY past -180) while the one in view is face up. A single tap
+  // on the record in view opens it: there is no tap to turn over.
   await page.setViewportSize({ width: 844, height: 390 });
   await expect(full).toBeVisible();
   await page.waitForTimeout(800);
+  const ry = (i) => page.locator(`[data-immersive-flow] [data-dig-i="${i}"]`).evaluate((el) => {
+    const m = /rotateY\((-?[\d.]+)deg\)/.exec(el.style.transform); return m ? +m[1] : NaN;
+  });
+  expect(await ry(3)).toBeLessThan(-180);
+  expect(await ry(4)).toBeGreaterThan(-90);
   const sleeve = page.locator('[data-immersive-flow] [data-dig-i="4"] > div:not([aria-hidden])');
   const box = await sleeve.boundingBox();
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(sleeve).toHaveAttribute('style', /rotateY\(180deg\)/);
-  await expect(page.getByRole('button', { name: /Remove from collection/ })).toHaveCount(0);
-  await page.waitForTimeout(700);
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.getByRole('button', { name: /Remove from collection/ })).toBeVisible({ timeout: 5_000 });
   await expect(page.getByText('Album 04').first()).toBeVisible();

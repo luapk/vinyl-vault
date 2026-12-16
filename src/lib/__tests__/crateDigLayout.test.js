@@ -267,9 +267,9 @@ describe('flowPose (cover flow)', () => {
     expect(p.shade).toBe(0);
   });
 
-  it('turns every record either side to FACE the middle, nearly edge-on, so its spine shows', () => {
+  it('turns every record to the right to FACE the middle, nearly edge-on, so its spine shows', () => {
     for (const d of [0.5, 1, 3, 7]) {
-      for (const p of [flowPose(d, S), flowPose(-d, S)]) {
+      for (const p of [flowPose(d, S)]) {
         // its inner edge (nearer the middle) is further away than its outer
         // edge: the sleeve faces in, and the spine on its outer side shows
         const [a, b] = footprint(p, S);
@@ -278,8 +278,21 @@ describe('flowPose (cover flow)', () => {
       }
     }
     expect(flowPose(2, S).ry).toBeCloseTo(-FLOW_ROT);
-    expect(flowPose(-2, S).ry).toBeCloseTo(FLOW_ROT);
     expect(FLOW_ROT).toBeGreaterThan(70);
+  });
+
+  it('rolls a record over as it leaves to the left, so its back comes round on the way out', () => {
+    let prev = flowPose(0, S).ry;
+    let sawBack = false;
+    for (let d = -0.05; d >= -1; d -= 0.05) {
+      const ry = flowPose(d, S).ry;
+      expect(ry).toBeLessThan(prev);                       // one way round, never back and forth
+      if (Math.cos(ry * Math.PI / 180) < -0.7) sawBack = true; // the back faces the camera
+      prev = ry;
+    }
+    expect(sawBack).toBe(true);
+    // and rests nearly edge-on, back edge out: FLOW_ROT mirrored
+    for (const d of [-1, -2, -7]) expect(flowPose(d, S).ry).toBeCloseTo(-(180 + FLOW_ROT));
   });
 
   it('spreads the spines out toward both edges, receding gently, never in front of the record in view', () => {

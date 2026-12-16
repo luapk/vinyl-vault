@@ -268,7 +268,7 @@ export const FLOW_FRONT = 0.46;    // the record in view comes forward: the bigg
 export const FLOW_CENTRE_X = 0.036; // and sits a touch right of centre, balancing its turn
 export const FLOW_CENTRE_RY = -26; // its three-quarter turn, showing its right-hand spine
 export const FLOW_CENTRE_RX = 4;   // and a slight lean back
-export const FLOW_THICK = 0.032;   // sleeve thickness, in sleeves: about 4mm on a 12-inch sleeve, thickened to read
+export const FLOW_THICK = 0.016;   // sleeve thickness, in sleeves: 5mm on a 315mm sleeve. 0.032 read as a CD case
 export const FLOW_SIDE = 12;       // records rendered either side
 export const FLOW_PERSPECTIVE = 4; // the camera's distance, in sleeves
 
@@ -287,7 +287,13 @@ export function flowPose(d, S) {
     // the right has its inner edge at local -x, so a NEGATIVE angle sends that
     // edge away: every record turns to face the middle, and so shows the
     // spine on its outer side.
-    ry: (1 - e) * FLOW_CENTRE_RY + e * -s * FLOW_ROT,
+    // A record leaving to the LEFT rolls over instead, the long way round
+    // (to -(180 + FLOW_ROT), which is FLOW_ROT mirrored), so its back comes
+    // round on the way out and it rests on the left with its back edge
+    // showing. Tied to position, not speed: stop half way and the back holds.
+    ry: s < 0
+      ? (1 - e) * FLOW_CENTRE_RY - e * (180 + FLOW_ROT)
+      : (1 - e) * FLOW_CENTRE_RY + e * -s * FLOW_ROT,
     rx: (1 - e) * FLOW_CENTRE_RX,
     opacity,
     shade: Math.min(0.45, e * 0.12 + past * 0.025),

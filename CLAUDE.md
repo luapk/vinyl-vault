@@ -543,17 +543,28 @@ rather than covering a live copy of it.
   sleeves are still drawn one plane each in zIndex order (each record's own
   faces are 3D inside it), so boxes overlap but never cut through each other.
   Rules that hold it together:
-  - **A tap on the record in view turns it over; a tap on its back turns it
-    face up and opens it**, the flight starting once it is back round (the
-    user's pick of three). Moving on turns it back. Space turns it over,
-    Enter opens it. There is no Turn over button: the tap is the affordance.
+  - **A record ROLLS OVER as it leaves to the left** (the user's pick of
+    three, "Roll over", over a speed-driven swing and the last record lying
+    face down). `flowPose` takes it the long way round, from
+    `FLOW_CENTRE_RY` to -(180 + `FLOW_ROT`), so its back comes round on the
+    way out and it rests on the left with its back edge showing. It is tied
+    to position, not speed: drag slowly and a record held half way shows its
+    back, drag back and it unrolls. So the LEFT side deliberately does not
+    face the middle (the unit test asserts that only for the right side).
+    There is no tap to turn over (it shipped, and was dropped): a tap on the
+    record in view opens it, Enter too.
+  - **The spine is 5mm** (`FLOW_THICK` 0.016 of a 315mm sleeve). It shipped
+    at about 10mm and read as a CD case. At 5mm the printed artist and title
+    are too small to read at desktop size; they stay printed anyway, as a
+    real spine looks from across a room.
   - **No added cost per record.** The spine colour is read in the browser
     from a 24px copy of the cover, once, and kept on the device
     (`src/lib/spineTone.js`, `vv_spine_tones`, unit-tested); a cover served
     without CORS (some still hot-linked from Discogs) cannot be read and takes
     the neutral tone. The back image is the record's second Discogs image
     (`sleeveBackImage`: a later `i.discogs.com` entry in `images`, which a
-    scan already saves), loaded only once that record is turned over; it is
+    scan already saves), loaded only for the few records just left of the
+    middle (the ones that roll over to show it); it is
     the back sleeve about half the time and the B-side label otherwise.
     Underneath, and on its own for records with none, the back is printed from
     the record's tracklist, label and catalogue number.

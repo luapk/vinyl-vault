@@ -136,15 +136,16 @@ function Disc({ record, size, out }) {
 // The cover flow's sleeves (see flowPose): a spine in the record's own colour
 // on each side, artist and title running down it, thin page edges top and
 // bottom, and a back. The back is the record's second Discogs image when it
-// has one (already saved on the record; loaded only once it is turned over),
+// has one (already saved on the record; loaded only for the few records near
+// the middle on the left, which are the ones that roll over to show it),
 // printed underneath from its own tracklist, which is all a record without one
 // shows. All of it is decoration: aria-hidden, no taps.
 function sleeveBackImage(r) {
   const imgs = Array.isArray(r.images) ? r.images : [];
   return imgs.find((u, k) => k >= 1 && typeof u === 'string' && /^https:\/\/i\.discogs\.com\//.test(u)) || null;
 }
-function SleeveFaces({ r, S, tone, turned }) {
-  const T = Math.max(6, Math.round(S * FLOW_THICK));
+function SleeveFaces({ r, S, tone, showBack }) {
+  const T = sleeveT(S);
   const c = tone || NEUTRAL;
   const ink = spineInk(c);
   const rgb = (k) => `rgb(${c.map(v => Math.round(v * k)).join(',')})`;
@@ -152,9 +153,9 @@ function SleeveFaces({ r, S, tone, turned }) {
     position: 'absolute', top: 0, left: (S - T) / 2, width: T, height: S, backfaceVisibility: 'hidden',
     background: `linear-gradient(90deg, ${rgb(0.78)}, ${rgb(1)} 40%, ${rgb(0.86)})`, color: ink,
     display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
-    writingMode: 'vertical-rl', whiteSpace: 'nowrap', padding: '10px 0',
+    writingMode: 'vertical-rl', whiteSpace: 'nowrap', padding: '6px 0',
     fontFamily: "'JetBrains Mono', ui-monospace, monospace", fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase',
-    fontSize: Math.max(6.5, T * 0.72), lineHeight: 1,
+    fontSize: Math.max(3.2, T * 0.78), lineHeight: 1,
   };
   const label = <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', maxHeight: '100%' }}>{r.artist} {'\u00b7'} {r.title}</span>;
   const edge = { position: 'absolute', left: 0, top: (S - T) / 2, width: S, height: T, background: '#d9d5c8', backfaceVisibility: 'hidden' };
@@ -179,7 +180,7 @@ function SleeveFaces({ r, S, tone, turned }) {
           </div>
         ))}
         <div style={{ marginTop: 'auto', opacity: 0.75, letterSpacing: '0.06em' }}>{[r.label, r.year].filter(Boolean).join(' \u00b7 ')}</div>
-        {back && turned && <img src={back} alt="" draggable={false} decoding="async" referrerPolicy="no-referrer"
+        {back && showBack && <img src={back} alt="" draggable={false} decoding="async" referrerPolicy="no-referrer"
           onError={(e) => { e.currentTarget.style.display = 'none'; }}
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
       </div>
@@ -187,15 +188,16 @@ function SleeveFaces({ r, S, tone, turned }) {
   );
 }
 
-// In the cover flow the sleeve is a box that turns over on its own axis; in
-// the other carousels the cover stands alone, as before.
-function SleeveWrap({ flow, S, turnedNow, children }) {
+// Sleeve thickness in px: 5mm of a 315mm sleeve, never under 3px.
+const sleeveT = (S) => Math.max(3, S * FLOW_THICK);
+
+// In the cover flow the sleeve is a box (it rolls over with the record's own
+// pose, flowPose); in the other carousels the cover stands alone, as before.
+function SleeveWrap({ flow, S, children }) {
   if (!flow) return children;
   return (
     <div data-sleeve="" style={{
       position: 'absolute', inset: 0, width: S, height: S, transformStyle: 'preserve-3d',
-      transform: `rotateY(${turnedNow ? 180 : 0}deg)`,
-      transition: reducedMotion() ? 'none' : 'transform 0.6s cubic-bezier(.2,.8,.2,1)',
     }}>{children}</div>
   );
 }
@@ -224,10 +226,6 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
   const [base, setBase] = useState(start0); // the record in view, which also picks the mounted window
   const baseRef = useRef(start0);
   const [settled, setSettled] = useState(true);
-  // Cover flow: the record in view can be turned over (a tap); a second tap,
-  // on its back, turns it face up again and opens it. Moving on turns it back.
-  const [turned, setTurned] = useState(null);
-  const turnedRef = useRef(null);
   const [tones, setTones] = useState({});
   const [discOut, setDiscOut] = useState(false);
   // Carousel C opens on a short camera move: wide and swung round, orbiting in
@@ -712,7 +710,6 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
     endIntro();
     if (live) {                                     // the parent owns the arrows
       if (e.key === 'Enter' && sorted[baseRef.current]) onSelect?.(sorted[baseRef.current], launchOrigin(baseRef.current));
-      else if (e.key === ' ' && flow && sorted[baseRef.current]) { e.preventDefault(); tapInView(baseRef.current); }
       return;
     }
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); goTo(Math.round(targetRef.current) + 1); }
@@ -720,10 +717,6 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
     else if (e.key === 'Enter' && sorted[baseRef.current]) onSelect?.(sorted[baseRef.current]);
   };
 
-  // Moving on turns a turned record back.
-  useEffect(() => {
-    if (turnedRef.current !== null && turnedRef.current !== base) { turnedRef.current = null; setTurned(null); }
-  }, [base]);
   // Spine colours for the records in the window, each read once (spineTone.js).
   useEffect(() => {
     if (!flow) return undefined;
@@ -740,15 +733,9 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
     if (Object.keys(known).length) setTones((prev) => ({ ...prev, ...known }));
     return () => { alive = false; };
   }, [flow, base, sorted]);
-  // A tap on the record in view: turn it over, or, on its back, turn it face
-  // up and open it. The flight starts from the front, once it is back round.
-  const tapInView = (i) => {
-    if (!flow) { onSelect?.(sorted[i], launchOrigin(i)); return; }
-    if (turnedRef.current === i) {
-      turnedRef.current = null; setTurned(null);
-      setTimeout(() => onSelect?.(sorted[i], launchOrigin(i)), reducedMotion() ? 0 : 340);
-    } else { turnedRef.current = i; setTurned(i); }
-  };
+  // A tap on the record in view opens it. (It used to turn the record over;
+  // the back now comes round by itself as a record leaves, see flowPose.)
+  const tapInView = (i) => { onSelect?.(sorted[i], launchOrigin(i)); };
 
   if (!n) return null;
   const current = sorted[base];
@@ -862,17 +849,18 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
                 <div aria-hidden="true" style={{
                   position: 'absolute', left: 0, top: '100%', marginTop: 2, width: '100%', height: S * REFLECT_FLOW,
                   overflow: 'hidden', borderRadius: 5, pointerEvents: 'none',
-                  opacity: turned === i ? 0 : 'var(--reflect, 0.3)', transition: 'opacity 0.3s',
+                  // a copy of the FRONT: it goes as the record rolls over
+                  opacity: 'var(--reflect, 0.3)', backfaceVisibility: 'hidden',
                   WebkitMaskImage: REFLECT_MASK, maskImage: REFLECT_MASK,
                 }}>
                   <img src={r.coverUrl} alt="" draggable={false} decoding="async" loading={near ? 'eager' : 'lazy'}
                     style={{ position: 'absolute', left: 0, top: 0, width: S, height: S, objectFit: 'cover', display: 'block', transform: 'scaleY(-1)' }} />
                 </div>
               )}
-              <SleeveWrap flow={flow} S={S} turnedNow={turned === i}>
+              <SleeveWrap flow={flow} S={S}>
               <div data-cover="" style={{
                 position: 'absolute', inset: 0, zIndex: 1, borderRadius: 5, overflow: 'hidden', background: '#16161a',
-                ...(flow ? { transform: `translateZ(${Math.max(6, Math.round(S * FLOW_THICK)) / 2}px)`, backfaceVisibility: 'hidden' } : {}),
+                ...(flow ? { transform: `translateZ(${sleeveT(S) / 2}px)`, backfaceVisibility: 'hidden' } : {}),
                 // No outline on the record in view: being pulled out of the
                 // row and lit, while the rest dim, is what marks it.
                 // The angled stack carries no drop shadow at all in light
@@ -898,7 +886,7 @@ export default function CrateDig({ records, onSelect, variant = 'dig', live = fa
                     black haze on dark, a pale one on light, never grey. */}
                 <div data-shade style={{ position: 'absolute', inset: 0, background: iso ? 'rgb(var(--bg))' : '#000', opacity: 0, pointerEvents: 'none' }} />
               </div>
-              {flow && <SleeveFaces r={r} S={S} tone={tones[r.coverUrl] || null} turned={turned === i} />}
+              {flow && <SleeveFaces r={r} S={S} tone={tones[r.coverUrl] || null} showBack={i >= base - 3 && i <= base + 1} />}
               </SleeveWrap>
             </div>
           );
