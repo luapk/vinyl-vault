@@ -248,7 +248,7 @@ describe('isoPose (carousel C)', () => {
   });
 });
 
-import { flowPose, FLOW_ROT, FLOW_SIDE } from '../crateDigLayout.js';
+import { flowPose, FLOW_ROT, FLOW_SIDE, FLOW_CENTRE_RY } from '../crateDigLayout.js';
 
 // A sleeve seen from above: the segment it occupies in x-z, given its pose.
 // CSS rotateY(a) maps a point x along the sleeve to (x cos a, -x sin a).
@@ -258,36 +258,40 @@ function footprint(p, S) {
 }
 
 describe('flowPose (cover flow)', () => {
-  it('shows the record in view face-on, in front, in the middle', () => {
+  it('shows the record in view in front, near the middle, turned three-quarters to show its spine', () => {
     const p = flowPose(0, S);
-    expect(p.x).toBeCloseTo(0);
-    expect(p.ry).toBeCloseTo(0);
+    expect(Math.abs(p.x)).toBeLessThan(S * 0.06);
+    expect(p.ry).toBeCloseTo(FLOW_CENTRE_RY);
+    expect(Math.abs(p.ry)).toBeLessThan(35);         // still mostly face-on: the cover reads
     expect(p.z).toBeGreaterThan(0);
     expect(p.shade).toBe(0);
   });
 
-  it('is a mirror image either side, every record turned to FACE the middle', () => {
+  it('turns every record either side to FACE the middle, nearly edge-on, so its spine shows', () => {
     for (const d of [0.5, 1, 3, 7]) {
-      const r = flowPose(d, S), l = flowPose(-d, S);
-      expect(r.x).toBeCloseTo(-l.x);
-      expect(r.ry).toBeCloseTo(-l.ry);
-      expect(r.z).toBeCloseTo(l.z);
-      // its inner edge (nearer the middle) is further away than its outer
-      // edge: the sleeve faces in, rather than showing its side like a cube
-      const [inner, outer] = footprint(r, S);
-      expect(inner[1]).toBeLessThan(outer[1]);
+      for (const p of [flowPose(d, S), flowPose(-d, S)]) {
+        // its inner edge (nearer the middle) is further away than its outer
+        // edge: the sleeve faces in, and the spine on its outer side shows
+        const [a, b] = footprint(p, S);
+        const [inner, outer] = p.x > 0 ? [a, b] : [b, a];
+        expect(inner[1]).toBeLessThan(outer[1]);
+      }
     }
-    expect(Math.abs(flowPose(2, S).ry)).toBeCloseTo(FLOW_ROT);
+    expect(flowPose(2, S).ry).toBeCloseTo(-FLOW_ROT);
+    expect(flowPose(-2, S).ry).toBeCloseTo(FLOW_ROT);
+    expect(FLOW_ROT).toBeGreaterThan(70);
   });
 
-  it('spreads out toward both edges, curving gently toward you', () => {
-    let prev = flowPose(1, S);
-    for (let d = 2; d < FLOW_SIDE; d++) {
-      const p = flowPose(d, S);
-      expect(p.x).toBeGreaterThan(prev.x);
-      expect(p.z).toBeGreaterThanOrEqual(prev.z);
-      expect(p.z).toBeLessThan(flowPose(0, S).z);    // never in front of the record in view
-      prev = p;
+  it('spreads the spines out toward both edges, receding gently, never in front of the record in view', () => {
+    for (const s of [1, -1]) {
+      let prev = flowPose(s, S);
+      for (let d = 2; d < FLOW_SIDE; d++) {
+        const p = flowPose(s * d, S);
+        expect(Math.abs(p.x)).toBeGreaterThan(Math.abs(prev.x));
+        expect(p.z).toBeLessThanOrEqual(prev.z);
+        expect(p.z).toBeLessThan(flowPose(0, S).z);
+        prev = p;
+      }
     }
   });
 

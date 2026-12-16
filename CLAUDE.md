@@ -519,7 +519,7 @@ rather than covering a live copy of it.
 
 - **Cover flow** (`<CrateDig variant="flow">`, `flowPose` in
   `crateDigLayout.js`): one row, the record in view face-on, forward and the
-  biggest thing in it, the rest turned `FLOW_ROT` (52 degrees) to FACE THE
+  biggest thing in it, the rest turned `FLOW_ROT` (80 degrees since the showcase, below; 52 before) to FACE THE
   MIDDLE: each sleeve's inner edge further away, its outer edge nearer, the
   row curving gently toward you at both ends. **The sign matters.** The first
   version turned them the other way (inner edge forward), and the row read as
@@ -532,6 +532,36 @@ rather than covering a live copy of it.
   and painted in `zIndex` order, nearest the middle on top, the way cover flow
   has always been drawn. The perspective is deliberately weak
   (`FLOW_PERSPECTIVE`, 4 sleeves), so the outermost covers stay readable. Sideways drags only, with less travel per record (`FLOW_DRAG`).
+- **The cover flow's records are sleeves, not pictures** (the showcase,
+  picked in an audition over the flat cover flow made solid and a shelf of
+  spines). Each record is a small 3D box (`SleeveWrap` + `SleeveFaces` in
+  `CrateDig.jsx`): its cover, a spine on each side in the record's own colour
+  with artist and title running down it, thin page edges and a back. The row
+  either side stands nearly edge-on (`FLOW_ROT` 80) so what you browse is
+  spines; the record in view comes forward turned three-quarters
+  (`FLOW_CENTRE_RY` -26), so cover, spine and thickness show at once. The
+  sleeves are still drawn one plane each in zIndex order (each record's own
+  faces are 3D inside it), so boxes overlap but never cut through each other.
+  Rules that hold it together:
+  - **A tap on the record in view turns it over; a tap on its back turns it
+    face up and opens it**, the flight starting once it is back round (the
+    user's pick of three). Moving on turns it back. Space turns it over,
+    Enter opens it. There is no Turn over button: the tap is the affordance.
+  - **No added cost per record.** The spine colour is read in the browser
+    from a 24px copy of the cover, once, and kept on the device
+    (`src/lib/spineTone.js`, `vv_spine_tones`, unit-tested); a cover served
+    without CORS (some still hot-linked from Discogs) cannot be read and takes
+    the neutral tone. The back image is the record's second Discogs image
+    (`sleeveBackImage`: a later `i.discogs.com` entry in `images`, which a
+    scan already saves), loaded only once that record is turned over; it is
+    the back sleeve about half the time and the B-side label otherwise.
+    Underneath, and on its own for records with none, the back is printed from
+    the record's tracklist, label and catalogue number.
+  - **The sleeve's record element asks for `will-change: transform` only.**
+    `will-change: opacity` is a grouping property: it flattened the sleeve's
+    own faces and every spine vanished.
+  - The spines, edges and back are `aria-hidden`, so specs that want the cover
+    still select `[data-dig-i] > div:not([aria-hidden])` (now the sleeve).
 - **The cover flow stands on a gloss floor.** Each sleeve carries its own
   reflection (a flipped copy of the cover under it, at `--reflect` and masked out,
   `REFLECT_FLOW` 0.26 of a sleeve so it ends inside the in-page stage),
@@ -741,6 +771,7 @@ src/
     crateDigLayout.js  # carousel geometry (stack, cover flow), dividers and flick maths (unit-tested)
     coverFlight.js     # the cover's flight from the carousel into the record detail
     vinylColors.js     # vinyl colour / pressing types, shared by the app and the Lab
+    spineTone.js       # a record's spine colour, read from its cover in the browser (unit-tested)
   App.jsx              # root: auth gate -> VinylVault or AuthScreen
 
 api/                   # Vercel serverless functions (all secret keys live here)

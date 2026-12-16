@@ -46,11 +46,18 @@ test('a phone on its side gets the cover flow full screen, and turning it uprigh
   await expect(page.getByLabel(/Angled stack: swipe/)).toBeVisible();
   await expect(page.getByText(/^5 of 30$/)).toBeVisible();
 
-  // And back on its side, a tap on the record in view opens it.
+  // And back on its side: a tap on the record in view turns it over (the
+  // records are sleeves now, with a spine and a back), and a second tap, on
+  // its back, turns it face up and opens it.
   await page.setViewportSize({ width: 844, height: 390 });
   await expect(full).toBeVisible();
   await page.waitForTimeout(800);
-  const box = await page.locator('[data-immersive-flow] [data-dig-i="4"] > div:not([aria-hidden])').boundingBox();
+  const sleeve = page.locator('[data-immersive-flow] [data-dig-i="4"] > div:not([aria-hidden])');
+  const box = await sleeve.boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(sleeve).toHaveAttribute('style', /rotateY\(180deg\)/);
+  await expect(page.getByRole('button', { name: /Remove from collection/ })).toHaveCount(0);
+  await page.waitForTimeout(700);
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.getByRole('button', { name: /Remove from collection/ })).toBeVisible({ timeout: 5_000 });
   await expect(page.getByText('Album 04').first()).toBeVisible();

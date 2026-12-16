@@ -250,32 +250,47 @@ export function isoPose(d, S, pullGain = 1) {
 // overlap but never intersect. Each sleeve's inner edge is behind the one
 // before it, so the depth the eye reads agrees with that order.
 
-export const FLOW_ROT = 52;       // degrees a record on either side is turned, toward the middle
-export const FLOW_GAP = 0.80;     // centre of the record in view to its first neighbour, in sleeves
-export const FLOW_STEP = 0.24;    // spacing of the records beyond that
-export const FLOW_BACK = 0.40;    // how far the first neighbour sits behind the record in view
-export const FLOW_CURVE = 0.035;  // each one after that comes this much forward: the row curves toward you
-export const FLOW_FRONT = 0.32;   // the record in view comes forward: the biggest thing in the row
-export const FLOW_SIDE = 8;       // records rendered either side
+// The showcase (picked in an audition over the old cover flow made solid,
+// and a shelf of spines): records are real sleeves with a spine, and the row
+// either side stands nearly edge-on so what you browse is spines, each in its
+// record's colour with artist and title. The record in view comes forward
+// turned three-quarters (FLOW_CENTRE_RY), so its cover, spine and thickness
+// show at once, the way a record is held up in a shop; a tap turns it over.
+// Each sleeve is still drawn in its own plane in zIndex order (see above), so
+// boxes overlap but never cut through each other mid-scrub.
+export const FLOW_ROT = 80;        // degrees a record on either side is turned, toward the middle
+export const FLOW_GAP = 0.714;     // centre of the record in view to its first neighbour, in sleeves
+export const FLOW_STEP = 0.086;    // spacing of the spines beyond that
+export const FLOW_LEFT = 0.057;    // the left side sits a touch further out: the record in view turns that way
+export const FLOW_BACK = 0.05;     // how far the first neighbour sits behind the plane
+export const FLOW_RECEDE = 0.014;  // each spine after that sits this much further back
+export const FLOW_FRONT = 0.46;    // the record in view comes forward: the biggest thing in the row
+export const FLOW_CENTRE_X = 0.036; // and sits a touch right of centre, balancing its turn
+export const FLOW_CENTRE_RY = -26; // its three-quarter turn, showing its right-hand spine
+export const FLOW_CENTRE_RX = 4;   // and a slight lean back
+export const FLOW_THICK = 0.032;   // sleeve thickness, in sleeves: about 4mm on a 12-inch sleeve, thickened to read
+export const FLOW_SIDE = 12;       // records rendered either side
 export const FLOW_PERSPECTIVE = 4; // the camera's distance, in sleeves
 
 export function flowPose(d, S) {
   const a = Math.abs(d), s = Math.sign(d);
   const e = smooth(Math.min(a, 1));
   const past = Math.max(0, a - 1);
-  const x = s * (e * FLOW_GAP + past * FLOW_STEP);
-  const z = (1 - e) * FLOW_FRONT - e * FLOW_BACK + past * FLOW_CURVE;
+  const side = s * FLOW_GAP + (s < 0 ? -FLOW_LEFT : 0);
+  const x = (1 - e) * FLOW_CENTRE_X + e * side + s * past * FLOW_STEP;
+  const z = (1 - e) * FLOW_FRONT - e * FLOW_BACK - past * FLOW_RECEDE;
   let opacity = 1;
   if (a > FLOW_SIDE - 1) opacity = Math.max(0, FLOW_SIDE - a);
   return {
     x: x * S, y: 0, z: z * S,
     // CSS rotateY(a) sends a point at local x to depth -x sin(a). A record to
     // the right has its inner edge at local -x, so a NEGATIVE angle sends that
-    // edge away: every record turns to face the middle.
-    ry: -s * e * FLOW_ROT,
-    rx: 0,
+    // edge away: every record turns to face the middle, and so shows the
+    // spine on its outer side.
+    ry: (1 - e) * FLOW_CENTRE_RY + e * -s * FLOW_ROT,
+    rx: (1 - e) * FLOW_CENTRE_RX,
     opacity,
-    shade: Math.min(0.45, e * 0.18 + past * 0.03),
+    shade: Math.min(0.45, e * 0.12 + past * 0.025),
     zIndex: 1000 - Math.round(a * 100),
   };
 }
