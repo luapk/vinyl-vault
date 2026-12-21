@@ -17,10 +17,12 @@
 // Per record it does what a scan does after identification, minus the two
 // lookups that would compete with live scanning: Deezer (previews and BPM)
 // and the shared BPM cache, and fresh Deezer BPMs go back into that cache.
-// Spotify is skipped, and so is iTunes, whose limit is about twenty requests
-// a minute per IP: a backlog run through it would take previews away from the
-// scans happening at the same time. Tracks left without a BPM are analysed
-// from their preview by the Tracks view, as for any other record.
+// Spotify is skipped. iTunes, where a scan gets most of its previews, has a
+// limit of about twenty requests a minute per IP, so it runs as a SEPARATE,
+// slower pass (backfillPreviews, below): the album lookup only, two requests a
+// record, ITUNES_GAP_MS apart. Without it most backfilled tracks had no
+// preview, and a preview is what the Tracks view measures a BPM from; the
+// first run filled 2,326 tracks and found previews for 13% of them.
 //
 // The write (tracklist_backfill_apply, supabase/tracklist-backfill.sql) lands
 // only while the record still has no tracklist, so it can never overwrite one
@@ -30,6 +32,7 @@
 import { authHeaders, releaseFromDiscogs } from './discogs.js';
 import { enrichWithDeezer } from './deezer.js';
 import { lookupBpms, storeBpms } from './bpm-cache.js';
+import { itunesAlbumPreviews } from './itunes.js';
 
 export const BATCH = 40;
 export const GAP_MS = 2000;
@@ -146,4 +149,41 @@ export async function backfillTracklists(db, {
     if (Number.isFinite(remaining) && remaining <= LOW_BUDGET) { stop = 'low-budget'; break; }
   }
   return { ran: true, reason: stop || 'batch', filled, gone, batch: rows.length };
+}
+
+// ---- The iTunes preview pass ------------------------------------------------
+
+export const ITUNES_BATCH = 12;
+export const ITUNES_GAP_MS = 7000;   // about 8.5 a minute: under half of iTunes' limit, the rest for live scans
+
+// Records the tracklist pass filled that still have tracks without a preview,
+// and no previous iTunes check. Each gets the album path (two requests); the
+// tracklist is written back only if nobody has changed it since it was read,
+// and the record is stamped itunesCheckedAt either way.
+export async function backfillPreviews(db, {
+  deadline = Date.now() + 100_000,
+  max = ITUNES_BATCH,
+  sleep = defaultSleep,
+  album = itunesAlbumPreviews,
+} = {}) {
+  const { data: rows, error } = await db.rpc('itunes_backfill_batch', { p_limit: max });
+  if (error) return { ran: false, reason: 'unavailable', filled: 0, tracks: 0 };
+  if (!rows?.length) return { ran: true, reason: 'done', filled: 0, tracks: 0 };
+
+  let filled = 0, tracks = 0, stop = null, lastCall = 0;
+  for (const row of rows) {
+    if (Date.now() > deadline - 2 * ITUNES_GAP_MS - 5000) { stop = 'deadline'; break; }
+    const before = Array.isArray(row.tracklist) ? row.tracklist : [];
+    const wait = lastCall + 2 * ITUNES_GAP_MS - Date.now();   // two requests a record
+    if (wait > 0) await sleep(wait);
+    lastCall = Date.now();
+    const year = Number(row.year) || null;
+    const after = await race(album(before, row.artist || '', { releaseYear: year, releaseTitle: row.title || '' }).catch(() => null), 8000, null);
+    const gained = after ? after.filter((t, i) => t.previewUrl && !before[i]?.previewUrl).length : 0;
+    const { data: applied } = await db.rpc('itunes_backfill_apply', {
+      p_id: row.id, p_expected: before, p_tracklist: gained ? after.map(savedTrack).map((t, i) => ({ ...t, hot: !!before[i]?.hot })) : null,
+    });
+    if (applied && gained) { filled++; tracks += gained; }
+  }
+  return { ran: true, reason: stop || 'batch', filled, tracks, batch: rows.length };
 }

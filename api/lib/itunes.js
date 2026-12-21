@@ -198,6 +198,35 @@ async function getCollectionTracks(collectionId) {
   }
 }
 
+// The album path alone: one search for the release and one lookup of its
+// tracks, two requests whatever the tracklist's length. The tracklist
+// backfill uses only this, so its iTunes cost per record is fixed and can be
+// paced; the per-track fallback below can fan out to three searches a track.
+// Returns the tracks with whatever previews the album supplied, or null when
+// no album matched.
+export async function itunesAlbumPreviews(tracks, artist, { releaseYear, releaseTitle } = {}) {
+  if (!releaseTitle) return null;
+  const collection = await searchCollection(artist, releaseTitle, releaseYear);
+  if (!collection) return null;
+  const itunesTracks = await getCollectionTracks(collection.collectionId);
+  if (!itunesTracks || !itunesTracks.some(t => t.previewUrl)) return null;
+  return mapAlbumTracks(tracks, itunesTracks);
+}
+
+function mapAlbumTracks(tracks, itunesTracks) {
+  return tracks.map(track => {
+    if (track.previewUrl) return track;
+    const scored = itunesTracks
+      .filter(t => t.previewUrl)
+      .map(t => ({ t, s: titleScore(track.title || '', t.trackName || '') }))
+      .filter(({ s }) => s >= 1)
+      .sort((a, b) => b.s - a.s);
+    if (!scored.length) return track;
+    const best = scored[0].t;
+    return { ...track, previewUrl: best.previewUrl, duration: track.duration || msToMmSs(best.trackTimeMillis) };
+  });
+}
+
 export async function fillItunesPreviews(tracks, artist, releaseContext = {}) {
   const needsFill = tracks.some(t => !t.previewUrl);
   if (!needsFill) return tracks;

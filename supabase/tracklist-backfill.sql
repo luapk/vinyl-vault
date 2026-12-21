@@ -57,3 +57,45 @@ $$;
 
 revoke execute on function public.tracklist_backfill_batch(int) from public, anon, authenticated;
 revoke execute on function public.tracklist_backfill_apply(uuid, jsonb) from public, anon, authenticated;
+
+-- The iTunes preview pass (backfillPreviews in api/lib/tracklistBackfill.js).
+-- Records the tracklist pass filled that still have a track with no preview
+-- and have not been checked against iTunes. Most recently signed in first.
+create or replace function public.itunes_backfill_batch(p_limit int default 12)
+returns table (id uuid, artist text, title text, year text, tracklist jsonb)
+language sql volatile security definer set search_path = public, auth as $$
+  select r.id, r.data->>'artist', r.data->>'title', r.data->>'year', r.data->'tracklist'
+    from public.records r
+    left join auth.users u on u.id = r.user_id
+   where r.data ? 'tracksCheckedAt'
+     and not (r.data ? 'itunesCheckedAt')
+     and jsonb_typeof(r.data->'tracklist') = 'array'
+     and exists (select 1 from jsonb_array_elements(r.data->'tracklist') t where coalesce(t->>'previewUrl', '') = '')
+   order by u.last_sign_in_at desc nulls last, random()
+   limit greatest(1, least(p_limit, 50));
+$$;
+
+-- Writes the tracklist with its new previews, but ONLY if the tracklist is
+-- still exactly what the pass read (a BPM, a hot flag or a preview the user's
+-- device added since wins). Stamps itunesCheckedAt either way, so a record
+-- iTunes has nothing for is not asked about again. Returns whether a
+-- tracklist was written.
+create or replace function public.itunes_backfill_apply(p_id uuid, p_expected jsonb, p_tracklist jsonb)
+returns boolean
+language plpgsql volatile security definer set search_path = public as $$
+declare n int;
+begin
+  update public.records r
+     set data = r.data || jsonb_build_object('tracklist', p_tracklist),
+         updated_at = now()
+   where r.id = p_id and p_tracklist is not null and r.data->'tracklist' = p_expected;
+  get diagnostics n = row_count;
+  update public.records r
+     set data = r.data || jsonb_build_object('itunesCheckedAt', (extract(epoch from now()) * 1000)::bigint)
+   where r.id = p_id;
+  return n > 0;
+end;
+$$;
+
+revoke execute on function public.itunes_backfill_batch(int) from public, anon, authenticated;
+revoke execute on function public.itunes_backfill_apply(uuid, jsonb, jsonb) from public, anon, authenticated;

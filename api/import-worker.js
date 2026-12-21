@@ -12,7 +12,7 @@ import { requireAuth } from './lib/auth.js';
 import { requireTier, userAllows } from './lib/tier.js';
 import { recordFromMatch, draftFromRow, patchFromMatch } from './lib/importRecord.js';
 import { backfillGenres } from './lib/genreBackfill.js';
-import { backfillTracklists } from './lib/tracklistBackfill.js';
+import { backfillTracklists, backfillPreviews } from './lib/tracklistBackfill.js';
 import { rowCanIdentify } from '../src/lib/importParse.js';
 
 // Leave headroom under the function's maxDuration so the last flush and the
@@ -299,7 +299,7 @@ export default async function handler(req, res) {
   // Spare cron time goes to the genre backfill (api/lib/genreBackfill.js), but
   // only when no import holds a lock: imports, and live scanning behind them,
   // come first. A user's on-demand kick never runs it.
-  let backfill = null, tracks = null;
+  let backfill = null, tracks = null, previews = null;
   if (auth.cron && Date.now() < deadline - 30_000) {
     try {
       const { data: busy } = await db.from('import_jobs').select('id')
@@ -321,6 +321,15 @@ export default async function handler(req, res) {
               `batch=${tracks.batch} stop=${tracks.reason}`);
           }
         }
+        // And the iTunes preview pass for what the tracklist pass filled, at
+        // its own slower pace (iTunes' limit is per IP and shared with scans).
+        if (Date.now() < deadline - 30_000) {
+          previews = await backfillPreviews(db, { deadline });
+          if (previews.ran && previews.reason !== 'done') {
+            console.log(`[import-worker] preview backfill records=${previews.filled} tracks=${previews.tracks} ` +
+              `batch=${previews.batch} stop=${previews.reason}`);
+          }
+        }
       }
     } catch (err) {
       // Never let the backfill turn a healthy import tick into a failure.
@@ -328,5 +337,5 @@ export default async function handler(req, res) {
     }
   }
 
-  return res.status(200).json({ ok: true, handled, backfill, tracks });
+  return res.status(200).json({ ok: true, handled, backfill, tracks, previews });
 }

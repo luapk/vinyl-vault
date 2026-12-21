@@ -94,3 +94,49 @@ describe('mergeBpms', () => {
     expect(out[2]).toMatchObject({ bpm: 95, bpmSource: 'cache:getsongbpm' });
   });
 });
+
+import { backfillPreviews, ITUNES_GAP_MS } from '../tracklistBackfill.js';
+
+function fakePreviewDb(rows) {
+  const applied = [];
+  return {
+    applied,
+    rpc: async (name, args) => {
+      if (name === 'itunes_backfill_batch') return { data: rows };
+      if (name === 'itunes_backfill_apply') { applied.push(args); return { data: args.p_tracklist !== null }; }
+      throw new Error(name);
+    },
+  };
+}
+const tl = [{ position: 'A', title: 'Sex Machine', bpm: 112, bpmSource: 'cache:waveform', hot: true }, { position: 'B', title: 'Part 2', previewUrl: 'https://dz/2.mp3' }];
+
+describe('iTunes preview pass', () => {
+  it('writes the previews the album supplied, keeping BPMs and hot flags, against the tracklist it read', async () => {
+    const db = fakePreviewDb([{ id: 'a', artist: 'James Brown', title: 'Sex Machine', year: '1970', tracklist: tl }]);
+    const out = await backfillPreviews(db, {
+      sleep: async () => {},
+      album: async (tracks) => tracks.map((t, i) => (i === 0 ? { ...t, previewUrl: 'https://itunes/1.m4a' } : t)),
+    });
+    expect(out).toMatchObject({ filled: 1, tracks: 1 });
+    const { p_expected, p_tracklist } = db.applied[0];
+    expect(p_expected).toBe(tl);
+    expect(p_tracklist[0]).toMatchObject({ previewUrl: 'https://itunes/1.m4a', bpm: 112, hot: true });
+    expect(p_tracklist[1].previewUrl).toBe('https://dz/2.mp3');
+  });
+
+  it('stamps a record iTunes has nothing for without touching its tracklist', async () => {
+    const db = fakePreviewDb([{ id: 'a', artist: 'x', title: 'y', tracklist: tl }]);
+    const out = await backfillPreviews(db, { sleep: async () => {}, album: async () => null });
+    expect(db.applied).toEqual([{ p_id: 'a', p_expected: tl, p_tracklist: null }]);
+    expect(out.filled).toBe(0);
+  });
+
+  it('spaces records two iTunes requests apart, so the pass stays under half the per-IP limit', async () => {
+    const db = fakePreviewDb([{ id: 'a', tracklist: tl }, { id: 'b', tracklist: tl }, { id: 'c', tracklist: tl }]);
+    const waits = [];
+    await backfillPreviews(db, { sleep: async (ms) => { waits.push(ms); }, album: async () => null });
+    expect(waits).toHaveLength(2);
+    for (const w of waits) expect(w).toBeGreaterThan(2 * ITUNES_GAP_MS - 200);
+    expect(60_000 / ITUNES_GAP_MS).toBeLessThan(10);   // requests a minute
+  });
+});
