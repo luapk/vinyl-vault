@@ -1052,6 +1052,7 @@ Also run when updating an existing database:
 - `supabase/bpm-cache.sql` (shared track_bpm cache -- scans and client waveform analysis feed it; later scans of the same tracks read from it)
 - `supabase/wishlist.sql` (the Wishlist tab; until it is run the tab works but saves to this device only)
 - `supabase/genre-backfill.sql` (lets the import worker's cron fill in genres on records the file import saved without them; until it is run the backfill does nothing, quietly)
+- `supabase/tracklist-backfill.sql` (lets the same cron fill in tracklists, previews and BPMs on records the Discogs collection import saved without them; see below)
 - `supabase/profile-guard.sql` (stops a user editing their own role, tier or billing columns; see Security rules)
 - `supabase/admin-analytics.sql` (the advanced admin panel: editable feature gates, billing detail on the profile, and the payments + AI spend ledgers. Until it is run the panel shows accounts and tiers only and says so, and nothing is recorded)
 
@@ -1207,6 +1208,33 @@ requests left, and is paced at one every two seconds. Its write
 (`genre_backfill_apply`) only lands while the record still has no genres, so it
 cannot overwrite anything, and it stamps `genresCheckedAt` so a release Discogs
 no longer has is not asked about twice.
+
+**Tracklists and BPMs for Discogs collection imports are filled in the
+background too.** The collection import saves records from Discogs'
+collection list, which carries no tracklist, so an imported collection had
+nothing in the Tracks view and no BPM anywhere until each record was opened
+(3,945 records across five accounts when this was found).
+`api/lib/tracklistBackfill.js` drains them from the import worker's cron after
+the genre backfill, under the same quota rules (no import locked, one Discogs
+request per record at least 2s apart, stop at a 429 or at 15 left). Per record
+it fetches the release and runs Deezer and the shared BPM cache, the same merge
+as a scan, minus Spotify. iTunes, where a scan gets most of its previews, runs
+as a SEPARATE slower pass (`backfillPreviews`): the album lookup only, two
+requests a record, `ITUNES_GAP_MS` (7s) apart, because iTunes allows about
+twenty a minute per IP and live scans share it. Skipping iTunes outright was
+tried first and found previews for 13% of 2,326 tracks; a preview is what the
+Tracks view measures a BPM from, so whatever has no BPM after the backfill is
+analysed there from its preview, as usual. Both writes are guarded: the
+tracklist only lands while the record has none (adding a country, cover or
+images only where there were none), the previews only if the tracklist is
+unchanged since it was read. Owners who signed in most recently go first.
+
+**The collection import also used to drop the release id**:
+`recordFromRelease` read `release.id` and the collection import sends
+`discogsId`, so 697 records were saved with none (no de-duplication on a second
+import, no prices, nothing for the backfill to fetch). Fixed, and those ids
+were recovered from each record's `sourceCoverUrl`: a Discogs image path is
+base64 of `s3://discogs-database-images/R-<release id>-...`.
 
 - **Auth lock**: `supabase.js` uses a **strictly serialising, bounded-wait** `navigator.locks` auth lock. Cross-context serialisation prevents refresh-token reuse revocation (the "session expired" sign-outs when a PWA window + tab share storage); a 5s cap means a hung holder degrades one call instead of freezing the app. supabase-js never re-enters an injected lock (its `_acquireLock` queues nested acquires internally), so no re-entrancy short-circuit is needed -- and an earlier same-tab short-circuit let refreshes bypass serialisation and replay stale tokens (caught by `stress/race.spec.mjs`; do not reintroduce it).
 - **onAuthStateChange deadlock guard**: never `await` a supabase call inside the `onAuthStateChange` callback (`useAuth.js`). supabase-js awaits these callbacks while holding its auth lock; a query there calls `getSession()`, which waits on `initialize()`, which waits on the callback -- a circular wait that wedges the whole client on with-session boots (the historic "profile/admin/community missing until refresh" hydration bug). Dispatch follow-up work with `setTimeout(..., 0)`. Regression-tested by `stress/session.spec.mjs`.
