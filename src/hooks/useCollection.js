@@ -120,7 +120,11 @@ export function recordFromRelease(release, crates) {
 
   return {
     id: crypto.randomUUID(),
-    discogsId: release.id || null,
+    // A scan's release carries the Discogs id as `id`; the Discogs collection
+    // import's records carry it as `discogsId`. Reading only `id` saved every
+    // collection import with no release id at all: no de-duplication on a
+    // second import, no prices, no tracklist, and so no BPM (Guy's 697).
+    discogsId: (release.id || release.discogsId) ? String(release.id || release.discogsId) : null,
     savedAt: Date.now(),
     artist: release.artist || '',
     title: release.title || '',

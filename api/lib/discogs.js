@@ -298,8 +298,13 @@ export async function fetchDiscogsRelease(id) {
   const res = await fetchWithRetry(`${BASE}/releases/${id}`, { headers }, 1, 4000);
   if (!res.ok) throw new Error(`Discogs release fetch ${res.status}`);
 
-  const r = await res.json();
+  return releaseFromDiscogs(await res.json());
+}
 
+// The release document Discogs sends, in the shape the app uses. Shared by the
+// scan's fetch above and the tracklist backfill, which makes its own request
+// so it can read the rate-limit headers.
+export function releaseFromDiscogs(r) {
   const artistName = (r.artists || [])
     .map(a => a.name.replace(/\s*\(\d+\)$/, '').trim())
     .join(', ');
