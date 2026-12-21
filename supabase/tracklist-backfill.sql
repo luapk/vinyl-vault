@@ -5,6 +5,11 @@
 -- are revoked from every client role: a security definer function in public is
 -- callable by anyone holding the anon key until it is (see CLAUDE.md).
 -- Safe to run more than once.
+--
+-- NOTE: on the live database both batch functions are currently narrowed to
+-- one account (the owner asked for that account only, to keep the run short).
+-- Running this file again restores these general versions and resumes the
+-- other accounts' imports, about 3,200 records when it was paused.
 
 -- A batch of imported records with a Discogs id, no tracklist and no previous
 -- check. People who signed in most recently come first, since they are the
