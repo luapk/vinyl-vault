@@ -30,9 +30,9 @@
 // the tracklist, `source`, and a country, cover or images where the record had
 // none. A release Discogs no longer has is stamped checked and left as it was.
 import { authHeaders, releaseFromDiscogs } from './discogs.js';
-import { enrichWithDeezer } from './deezer.js';
+import { enrichWithDeezer, searchTrack, deezerBpm } from './deezer.js';
 import { lookupBpms, storeBpms } from './bpm-cache.js';
-import { itunesAlbumPreviews } from './itunes.js';
+import { itunesAlbumPreviews, bestMatch } from './itunes.js';
 
 export const BATCH = 40;
 export const GAP_MS = 2000;
@@ -186,4 +186,134 @@ export async function backfillPreviews(db, {
     if (applied && gained) { filled++; tracks += gained; }
   }
   return { ran: true, reason: stop || 'batch', filled, tracks, batch: rows.length };
+}
+
+// ---- The version pass -------------------------------------------------------
+//
+// What the first two passes left: about half of one 700-record collection's
+// tracks with neither a preview nor a BPM. Looking at them, most were not
+// missing from the stores at all. They were 12" singles and versions:
+// Prince "Kiss", D-Train "Music", Maze "Joy & Pain (Mix 1)", Faze-O "Riding
+// High". Both matchers hard-reject any candidate whose length is more than 45s
+// from the Discogs duration, which a 12" extended mix always is against the
+// album version, and the album path cannot match a single at all.
+//
+// For a BPM, the album version of the same song is a fair source: an extended
+// mix, an edit, an instrumental or a dub keeps the tempo. A REMIX by somebody
+// else may not, so a parenthetical naming a remix is never stripped. So this
+// pass searches each still-bare track by its base title, with no duration
+// test: Deezer first (generous limits, and sometimes a BPM), then one iTunes
+// song search. Then a version on the same record with no BPM takes its
+// sibling's ("Music (Instrumental Version)" from "Music").
+
+const VERSION_WORDS = /\b(original|extended|radio|album|single|long|short|special|club|vocal|instrumental|inst|dub|edit|re-?edit|version|part|pt|full|mono|stereo|remaster(ed)?|12"|7"|12 inch|7 inch|smoochtime)\b|^mix\s*\d+$/i;
+const REMIX = /\b(remix|rmx|rework|re-?mix)\b/i;
+
+// "Joy & Pain (Mix 1)" -> "Joy & Pain"; "Kiss (Bushwaka! Remix)" stays as it is.
+export function baseTitle(title) {
+  return String(title || '')
+    .replace(/\s*[([]([^)\]]*)[)\]]/g, (m, inner) => (VERSION_WORDS.test(inner.trim()) && !REMIX.test(inner) ? '' : m))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// The song a version belongs to, for matching siblings on one record:
+// also drops a trailing "Dub", "Version" or "Instrumental" ("Melodie Dub").
+const songKey = (title) => baseTitle(title)
+  .replace(/\s+(dub|version|instrumental|inst\.?|acapella|a cappella|beats|bonus beats)$/i, '')
+  .toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
+
+// Tracks with no BPM take one from a track on the same record that is the
+// same song in another version. Remixes are left alone, either way round.
+export function inheritVersionBpms(tracks) {
+  const known = new Map();
+  for (const t of tracks) {
+    if (t.bpm == null || REMIX.test(t.title || '')) continue;
+    const k = songKey(t.title);
+    if (k && !known.has(k)) known.set(k, t.bpm);
+  }
+  return tracks.map((t) => {
+    if (t.bpm != null || REMIX.test(t.title || '')) return t;
+    const bpm = known.get(songKey(t.title));
+    return bpm != null ? { ...t, bpm, bpmSource: 'version', bpmConfidence: null } : t;
+  });
+}
+
+const words = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !['the', 'and', 'feat', 'featuring'].includes(w));
+export function sameArtist(a, b) {
+  const wa = words(a), wb = words(b);
+  if (!wa.length || !wb.length) return false;
+  return wa.some(w => wb.includes(w));
+}
+
+async function itunesSong(artist, title) {
+  const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(`${artist} ${title}`)}&entity=song&media=music&limit=10`,
+    { signal: AbortSignal.timeout(3000) });
+  if (!res.ok) return null;
+  const data = await res.json();
+  return bestMatch(data.results || [], artist, title, null, null, null);
+}
+
+export const VERSION_BATCH = 10;
+const MAX_ITUNES_PER_RECORD = 25;
+
+export async function backfillVersions(db, {
+  deadline = Date.now() + 150_000,
+  max = VERSION_BATCH,
+  sleep = defaultSleep,
+  deezer = async (artist, title) => {
+    const hit = await searchTrack(artist, title, null);
+    // With no duration to check, the artist has to agree: a cover of the
+    // same song by somebody else is not the same tempo.
+    if (!hit || !sameArtist(artist, hit.artistName)) return null;
+    return { previewUrl: hit.preview, bpm: await deezerBpm(hit.id) };
+  },
+  itunes = async (artist, title) => {
+    const m = await itunesSong(artist, title).catch(() => null);
+    return m ? { previewUrl: m.previewUrl } : null;
+  },
+} = {}) {
+  const { data: rows, error } = await db.rpc('version_backfill_batch', { p_limit: max });
+  if (error) return { ran: false, reason: 'unavailable', records: 0, previews: 0, bpms: 0 };
+  if (!rows?.length) return { ran: true, reason: 'done', records: 0, previews: 0, bpms: 0 };
+
+  let records = 0, previews = 0, bpms = 0, stop = null, lastItunes = 0;
+  for (const row of rows) {
+    const before = Array.isArray(row.tracklist) ? row.tracklist : [];
+    const bare = before.filter(t => !t.previewUrl && t.bpm == null).length;
+    // Never start a record the tick cannot finish: a half-searched record is
+    // searched again from the top next tick.
+    const need = Math.min(bare, MAX_ITUNES_PER_RECORD) * ITUNES_GAP_MS + 10_000;
+    if (records > 0 && Date.now() + need > deadline - 10_000) { stop = 'deadline'; break; }
+    let itunesLeft = MAX_ITUNES_PER_RECORD;
+    const after = [];
+    for (const t of before) {
+      if (t.previewUrl || t.bpm != null || !t.title) { after.push(t); continue; }
+      const artist = t.artist || row.artist || '';
+      const title = baseTitle(t.title);
+      let hit = await race(deezer(artist, title).catch(() => null), 6000, null);
+      if (!hit && itunesLeft > 0 && Date.now() < deadline - 8000) {
+        const wait = lastItunes + ITUNES_GAP_MS - Date.now();
+        if (wait > 0) await sleep(wait);
+        lastItunes = Date.now(); itunesLeft--;
+        hit = await race(itunes(artist, title), 6000, null);
+      }
+      if (!hit) { after.push(t); continue; }
+      const out = { ...t, previewUrl: hit.previewUrl || null };
+      if (hit.bpm != null) { out.bpm = hit.bpm; out.bpmSource = 'deezer'; }
+      after.push(out);
+    }
+    const final = inheritVersionBpms(after);
+    const gainedPv = final.filter((t, i) => t.previewUrl && !before[i]?.previewUrl).length;
+    const gainedBpm = final.filter((t, i) => t.bpm != null && before[i]?.bpm == null).length;
+    const changed = gainedPv + gainedBpm > 0;
+    const { data: applied } = await db.rpc('version_backfill_apply', {
+      p_id: row.id, p_expected: before,
+      p_tracklist: changed ? final.map((t, i) => ({ ...savedTrack(t), hot: !!before[i]?.hot })) : null,
+    });
+    records++;
+    if (applied && changed) { previews += gainedPv; bpms += gainedBpm; }
+  }
+  return { ran: true, reason: stop || 'batch', records, previews, bpms, batch: rows.length };
 }

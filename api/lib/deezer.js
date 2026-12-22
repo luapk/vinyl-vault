@@ -20,7 +20,7 @@ function parseDurationSecs(str) {
   return null;
 }
 
-async function searchTrack(artist, title, discogsDuration) {
+export async function searchTrack(artist, title, discogsDuration) {
   const q = artist ? `artist:"${artist}" track:"${title}"` : `"${title}"`;
   const url = `${BASE}/search?q=${encodeURIComponent(q)}&limit=5`;
 
@@ -118,4 +118,16 @@ export async function enrichWithDeezer(tracks, artist, opts = {}) {
 
   await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
   return out;
+}
+
+// BPM for one Deezer track id, or null. Deezer reports 0 for most tracks.
+export async function deezerBpm(id) {
+  try {
+    const res = await fetch(`${BASE}/track/${id}`, { signal: AbortSignal.timeout(2500) });
+    if (!res.ok) return null;
+    const bpm = Math.round(parseInt((await res.json()).bpm, 10));
+    return Number.isFinite(bpm) && bpm >= 40 && bpm <= 260 ? bpm : null;
+  } catch {
+    return null;
+  }
 }

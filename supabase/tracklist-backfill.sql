@@ -104,3 +104,44 @@ $$;
 
 revoke execute on function public.itunes_backfill_batch(int) from public, anon, authenticated;
 revoke execute on function public.itunes_backfill_apply(uuid, jsonb, jsonb) from public, anon, authenticated;
+
+-- The version pass (backfillVersions in api/lib/tracklistBackfill.js).
+-- Records both earlier passes have been through that still have a track with
+-- neither a preview nor a BPM. Most recently signed in first.
+create or replace function public.version_backfill_batch(p_limit int default 10)
+returns table (id uuid, artist text, tracklist jsonb)
+language sql volatile security definer set search_path = public, auth as $$
+  select r.id, r.data->>'artist', r.data->'tracklist'
+    from public.records r
+    left join auth.users u on u.id = r.user_id
+   where r.data ? 'tracksCheckedAt'
+     and r.data ? 'itunesCheckedAt'
+     and not (r.data ? 'versionsCheckedAt')
+     and jsonb_typeof(r.data->'tracklist') = 'array'
+     and exists (select 1 from jsonb_array_elements(r.data->'tracklist') t
+                  where coalesce(t->>'previewUrl', '') = '' and t->>'bpm' is null)
+   order by u.last_sign_in_at desc nulls last, random()
+   limit greatest(1, least(p_limit, 50));
+$$;
+
+-- Same guard as itunes_backfill_apply: the tracklist is written only if it is
+-- still exactly what the pass read. Stamps versionsCheckedAt either way.
+create or replace function public.version_backfill_apply(p_id uuid, p_expected jsonb, p_tracklist jsonb)
+returns boolean
+language plpgsql volatile security definer set search_path = public as $$
+declare n int;
+begin
+  update public.records r
+     set data = r.data || jsonb_build_object('tracklist', p_tracklist),
+         updated_at = now()
+   where r.id = p_id and p_tracklist is not null and r.data->'tracklist' = p_expected;
+  get diagnostics n = row_count;
+  update public.records r
+     set data = r.data || jsonb_build_object('versionsCheckedAt', (extract(epoch from now()) * 1000)::bigint)
+   where r.id = p_id;
+  return n > 0;
+end;
+$$;
+
+revoke execute on function public.version_backfill_batch(int) from public, anon, authenticated;
+revoke execute on function public.version_backfill_apply(uuid, jsonb, jsonb) from public, anon, authenticated;

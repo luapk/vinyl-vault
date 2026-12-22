@@ -140,3 +140,84 @@ describe('iTunes preview pass', () => {
     expect(60_000 / ITUNES_GAP_MS).toBeLessThan(10);   // requests a minute
   });
 });
+
+import { backfillVersions, baseTitle, inheritVersionBpms, sameArtist } from '../tracklistBackfill.js';
+
+describe('baseTitle', () => {
+  it('strips version descriptors but never a remix', () => {
+    expect(baseTitle('Joy & Pain (Mix 1)')).toBe('Joy & Pain');
+    expect(baseTitle('Blow Your Mind (Part 1 & 2)')).toBe('Blow Your Mind');
+    expect(baseTitle('My Baby Just Cares For Me (Special Extended Smoochtime Version)')).toBe('My Baby Just Cares For Me');
+    expect(baseTitle('No Smoke (Original Mix)')).toBe('No Smoke');
+    expect(baseTitle('Music (Instrumental Version)')).toBe('Music');
+    expect(baseTitle('Walking On Thin Ice (1981 Re-edit)')).toBe('Walking On Thin Ice');
+    expect(baseTitle('No Smoke (Bushwaka! Remix)')).toBe('No Smoke (Bushwaka! Remix)');
+    expect(baseTitle('School Bell / Tree House (Walter Gibbons Mix)')).toBe('School Bell / Tree House (Walter Gibbons Mix)');
+    expect(baseTitle('Kiss')).toBe('Kiss');
+  });
+});
+
+describe('inheritVersionBpms', () => {
+  it('gives a version on the same record its sibling BPM, and leaves remixes alone', () => {
+    const out = inheritVersionBpms([
+      { title: 'Music', bpm: 112 },
+      { title: 'Music (Instrumental Version)', bpm: null },
+      { title: 'Music (Larry Levan Remix)', bpm: null },
+      { title: 'En Mélodie', bpm: 118 },
+      { title: 'Melodie Dub', bpm: null },
+      { title: 'Something Else', bpm: null },
+    ]);
+    expect(out[1]).toMatchObject({ bpm: 112, bpmSource: 'version' });
+    expect(out[2].bpm).toBe(null);
+    expect(out[5].bpm).toBe(null);
+  });
+});
+
+describe('sameArtist', () => {
+  it('agrees on shared words, ignores accents and filler', () => {
+    expect(sameArtist('Prince And The Revolution', 'Prince')).toBe(true);
+    expect(sameArtist('Rinôçérôse', 'Rinocerose')).toBe(true);
+    expect(sameArtist('D-Train', 'Kylie Minogue')).toBe(false);
+  });
+});
+
+describe('version pass', () => {
+  const db = (rows) => {
+    const applied = [];
+    return { applied, rpc: async (name, args) => {
+      if (name === 'version_backfill_batch') return { data: rows };
+      if (name === 'version_backfill_apply') { applied.push(args); return { data: args.p_tracklist !== null }; }
+      throw new Error(name);
+    } };
+  };
+  const tl = [{ position: 'A', title: 'Music' }, { position: 'B', title: 'Music (Instrumental Version)' }, { position: 'C', title: 'Already', previewUrl: 'p', bpm: 100, hot: true }];
+
+  it('searches by base title, Deezer first then iTunes, and shares the BPM with the version', async () => {
+    const d = db([{ id: 'r', artist: 'D-Train', tracklist: tl }]);
+    const asked = [];
+    const out = await backfillVersions(d, {
+      sleep: async () => {},
+      deezer: async (a, t) => { asked.push(['dz', t]); return t === 'Music' ? { previewUrl: 'dz', bpm: 112 } : null; },
+      itunes: async (a, t) => { asked.push(['it', t]); return null; },
+    });
+    // both tracks share the base title "Music"; the already-filled one is never searched
+    expect(asked).toEqual([['dz', 'Music'], ['dz', 'Music'], ['it', 'Music']].slice(0, asked.length));
+    const { p_tracklist, p_expected } = d.applied[0];
+    expect(p_expected).toBe(tl);
+    expect(p_tracklist[0]).toMatchObject({ previewUrl: 'dz', bpm: 112, bpmSource: 'deezer' });
+    expect(p_tracklist[1]).toMatchObject({ previewUrl: 'dz', bpm: 112 });
+    expect(p_tracklist[2]).toMatchObject({ previewUrl: 'p', bpm: 100, hot: true });
+    expect(out.records).toBe(1);
+  });
+
+  it('falls back to iTunes, and stamps a record nothing was found for without rewriting it', async () => {
+    const d = db([{ id: 'a', artist: 'x', tracklist: [{ title: 'Kiss' }] }, { id: 'b', artist: 'y', tracklist: [{ title: 'Nothing' }] }]);
+    await backfillVersions(d, {
+      sleep: async () => {},
+      deezer: async () => null,
+      itunes: async (a, t) => (t === 'Kiss' ? { previewUrl: 'it' } : null),
+    });
+    expect(d.applied[0].p_tracklist[0].previewUrl).toBe('it');
+    expect(d.applied[1].p_tracklist).toBe(null);
+  });
+});

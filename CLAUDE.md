@@ -1068,7 +1068,7 @@ Each record is a JSON blob stored in the `data` jsonb column:
   - `artist`: set only on compilations, where each track has its own artist and
     the release artist is just "Various". Null on single-artist releases, where
     repeating the name on every row would be noise.
-  - `bpmSource`: `deezer` | `getsongbpm` | `cache:*` | `waveform` | `waveform+arbiter`
+  - `bpmSource`: `deezer` | `getsongbpm` | `cache:*` | `waveform` | `waveform+arbiter` | `version` (taken from another version of the same song on the record; see the version pass)
   - `bpmConfidence`: `high` (two independent sources agree) | `low` (sources disagree; dimmed in Tracks view) | null (single source)
 - `coverUrl`, `images[]`
 - `identified`, `confidence`, `source`, `notes`
@@ -1228,6 +1228,24 @@ analysed there from its preview, as usual. Both writes are guarded: the
 tracklist only lands while the record has none (adding a country, cover or
 images only where there were none), the previews only if the tracklist is
 unchanged since it was read. Owners who signed in most recently go first.
+
+**A third pass, `backfillVersions`, takes what the first two left.** On one
+700-record collection that was half the tracks, and looking at them most were
+not missing from the stores: they were 12" singles and versions (Prince
+"Kiss", D-Train "Music", Maze "Joy & Pain (Mix 1)"). Both matchers hard-reject
+a candidate more than 45s from the Discogs duration, which a 12" extended mix
+always is against the album version, and an album lookup cannot match a
+single. For a BPM the album version is a fair source, so this pass searches
+each bare track by `baseTitle` (version descriptors stripped, a REMIX never
+stripped) with no duration test: Deezer first, then one iTunes song search at
+`ITUNES_GAP_MS`. With no duration to check, Deezer's artist must agree
+(`sameArtist`): a cover is not the same tempo. Then `inheritVersionBpms` gives
+a version on the same record its sibling's BPM ("Music (Instrumental
+Version)" from "Music", "Melodie Dub" from "En Mélodie"), with `bpmSource:
+'version'`; remixes neither give nor take. It starts only once the album pass
+has nothing left, and stamps `versionsCheckedAt`. Its preview may be a
+different version of the song than the record's own: right for a tempo, worth
+knowing if previews are ever presented as the record's own audio.
 
 **The collection import also used to drop the release id**:
 `recordFromRelease` read `release.id` and the collection import sends
